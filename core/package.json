@@ -6,6 +6,10 @@
   "exports": {
     "./db": "./src/db/client.ts",
     "./db/schema": "./src/db/schema.ts",
+    "./knowledge": "./src/knowledge/usable.ts",
+    "./knowledge/full": "./src/knowledge/load.ts",
+    "./knowledge/gaps": "./src/knowledge/gaps.ts",
+    "./knowledge/schema": "./src/knowledge/schema.ts",
     "./settings": "./src/settings/store.ts",
     "./settings/schema": "./src/settings/schema.ts",
     "./time": "./src/time.ts"

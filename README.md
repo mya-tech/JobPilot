@@ -25,7 +25,7 @@ Then open http://localhost:3000. The database is created on first run.
 ## Layout
 
 - `app/`: the Next.js UI
-- `core/`: everything the UI, worker and MCP server share (database, settings)
+- `core/`: everything the UI, worker and MCP server share (database, settings, knowledge base)
 - `data/`: my profile and answers. Only the `*.example.json` versions are committed.
 - `storage/`: the database, PDFs and screenshots. Not committed. Set `JOBPILOT_DATA_DIR` in `.env.local` to move it.
 
@@ -36,3 +36,21 @@ Timestamps are stored in UTC and shown in Toronto time.
 ### Settings
 
 The Settings page controls filters, scoring, freshness tiers, application limits, auto-submit and emails. Everything is stored in the database and validated before saving. Auto-submit is off by default for every site.
+
+### Knowledge base
+
+Everything JobPilot knows about me lives in `data/`. The real files are private, so on a new machine copy each `*.example.json` to the same name without `.example`, then replace its content.
+
+| File | Content |
+|---|---|
+| `profile.json` | Experience, projects, skills, education. The example holds fake data. |
+| `answers.json` | Answers to common form questions in English and French, used exactly as written |
+| `stories.json` | STAR stories for "tell us about a time…" questions |
+| `resume-rules.md` | How resumes are written and formatted |
+
+- `"exclude": true` hides any item or bullet from everything an employer could receive.
+- `TODO` marks a field to fill in later. It shows up as a gap and is left out until then.
+- `"end": null` means Present, and `"repo": null` means there is no public repo.
+- Keys starting with `_`, and `note` on a job, are private notes.
+
+The Profile page shows all of it, with a list of gaps. In code, anything written for an employer must read the profile through `getUsableProfile()` from `@jobpilot/core/knowledge`.

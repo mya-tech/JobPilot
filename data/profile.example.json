@@ -1,0 +1,174 @@
+{
+  "_meta": {
+    "note": "Fake data. Copy to profile.json and replace everything. Keys starting with _ are ignored."
+  },
+  "basics": {
+    "name": "Alex Example",
+    "preferredName": "Al",
+    "email": "alex@example.com",
+    "phone": "555-555-0100",
+    "location": "Toronto, ON",
+    "links": {
+      "linkedin": "https://linkedin.com/in/example",
+      "github": "https://github.com/example",
+      "portfolio": null
+    }
+  },
+  "languages": [
+    {
+      "name": "French",
+      "level": "native"
+    },
+    {
+      "name": "English",
+      "level": "fluent"
+    }
+  ],
+  "summaries": [
+    {
+      "id": "sum-fullstack",
+      "tags": [
+        "fullstack"
+      ],
+      "text": "Full-stack developer who builds web applications with TypeScript and React."
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-example",
+      "school": "Example College",
+      "location": "Toronto, ON",
+      "credential": "Diploma, Computer Programming",
+      "start": "2023-09",
+      "end": "2026-04",
+      "status": "TODO: 'completed' or 'expected'",
+      "gpa": "3.5",
+      "honours": [
+        "Honour List"
+      ],
+      "coursework": [
+        {
+          "name": "Data Structures",
+          "tags": [
+            "dsa"
+          ]
+        }
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "id": "exp-acme",
+      "company": "Acme Inc.",
+      "title": "Junior Developer",
+      "location": "TODO",
+      "start": "2025-05",
+      "end": null,
+      "exclude": false,
+      "note": "Internal note, never shown to employers.",
+      "bullets": [
+        {
+          "id": "acme-1",
+          "tags": [
+            "react",
+            "frontend"
+          ],
+          "text": "Rebuilt 10 pages of the customer portal in React.",
+          "metrics": [
+            "10 pages"
+          ],
+          "variants": [
+            "Rebuilt the customer portal (10 pages) in React."
+          ]
+        },
+        {
+          "id": "acme-2",
+          "tags": [
+            "internal"
+          ],
+          "text": "A bullet that should never be used.",
+          "exclude": true
+        }
+      ]
+    },
+    {
+      "id": "exp-hidden",
+      "company": "Hidden Corp",
+      "title": "TODO",
+      "exclude": true,
+      "bullets": []
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj-todo",
+      "name": "Todo API",
+      "stack": [
+        "Node.js",
+        "Express"
+      ],
+      "repo": "TODO",
+      "exclude": false,
+      "bullets": [
+        {
+          "id": "todo-1",
+          "tags": [
+            "backend",
+            "api"
+          ],
+          "text": "Built a REST API with Express and 20 tests.",
+          "metrics": [
+            "20 tests"
+          ]
+        }
+      ]
+    }
+  ],
+  "skills": {
+    "_review": "strong = can go deep in an interview, working = used on real projects, light = basics.",
+    "languages": [
+      {
+        "name": "TypeScript",
+        "level": "strong"
+      },
+      {
+        "name": "Python",
+        "level": "light"
+      }
+    ],
+    "frameworks": [
+      {
+        "name": "React",
+        "level": "strong"
+      },
+      {
+        "name": "Express",
+        "level": "working"
+      }
+    ],
+    "ai": [
+      {
+        "name": "RAG",
+        "level": "light"
+      }
+    ],
+    "cloudDevops": [
+      {
+        "name": "Docker",
+        "level": "working"
+      }
+    ],
+    "databasesTools": [
+      {
+        "name": "PostgreSQL",
+        "level": "working"
+      }
+    ]
+  },
+  "awards": [
+    {
+      "id": "award-example",
+      "text": "Honour List (Example College)"
+    }
+  ]
+}

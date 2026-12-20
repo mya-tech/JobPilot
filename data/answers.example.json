@@ -1,0 +1,237 @@
+{
+  "work_authorization": {
+    "question": "Are you legally authorized to work in Canada?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "sponsorship_needed": {
+    "question": "Do you now, or will you in the future, need sponsorship to work in Canada?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "start_date": {
+    "question": "When can you start?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "notice_period": {
+    "question": "What is your notice period?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "salary_toronto": {
+    "question": "What are your salary expectations? (Toronto)",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "salary_montreal": {
+    "question": "What are your salary expectations? (Montréal)",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "relocation_montreal": {
+    "question": "Are you willing to relocate to Montréal?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "relocation_quebec_city": {
+    "question": "Are you willing to relocate to Québec City?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "hybrid_onsite": {
+    "question": "Are you able to work hybrid or on-site?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "languages": {
+    "question": "Which languages do you speak, and how well?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "highest_education": {
+    "question": "What is your highest level of education?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "years_experience": {
+    "question": "How many years of professional software experience do you have?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "minimum_age": {
+    "question": "Are you at least 18 years old?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "background_check": {
+    "question": "Do you agree to a background check?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "how_did_you_hear": {
+    "question": "How did you hear about us?",
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "eeo_gender": {
+    "question": "What is your gender?",
+    "options": [
+      {
+        "en": "Woman",
+        "fr": "Femme"
+      },
+      {
+        "en": "Man",
+        "fr": "Homme"
+      },
+      {
+        "en": "Non-binary",
+        "fr": "Non binaire"
+      },
+      {
+        "en": "Prefer not to say",
+        "fr": "Je préfère ne pas répondre"
+      }
+    ],
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "eeo_visible_minority": {
+    "question": "Do you identify as a member of a visible minority?",
+    "options": [
+      {
+        "en": "Yes",
+        "fr": "Oui"
+      },
+      {
+        "en": "No",
+        "fr": "Non"
+      },
+      {
+        "en": "Prefer not to say",
+        "fr": "Je préfère ne pas répondre"
+      }
+    ],
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "eeo_indigenous": {
+    "question": "Do you identify as an Indigenous person?",
+    "options": [
+      {
+        "en": "Yes",
+        "fr": "Oui"
+      },
+      {
+        "en": "No",
+        "fr": "Non"
+      },
+      {
+        "en": "Prefer not to say",
+        "fr": "Je préfère ne pas répondre"
+      }
+    ],
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "eeo_disability": {
+    "question": "Do you identify as a person with a disability?",
+    "options": [
+      {
+        "en": "Yes",
+        "fr": "Oui"
+      },
+      {
+        "en": "No",
+        "fr": "Non"
+      },
+      {
+        "en": "Prefer not to say",
+        "fr": "Je préfère ne pas répondre"
+      }
+    ],
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "eeo_veteran": {
+    "question": "Are you a veteran?",
+    "options": [
+      {
+        "en": "Yes",
+        "fr": "Oui"
+      },
+      {
+        "en": "No",
+        "fr": "Non"
+      },
+      {
+        "en": "Prefer not to say",
+        "fr": "Je préfère ne pas répondre"
+      }
+    ],
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  },
+  "eeo_lgbtq": {
+    "question": "Do you identify as a member of the 2SLGBTQI+ community?",
+    "options": [
+      {
+        "en": "Yes",
+        "fr": "Oui"
+      },
+      {
+        "en": "No",
+        "fr": "Non"
+      },
+      {
+        "en": "Prefer not to say",
+        "fr": "Je préfère ne pas répondre"
+      }
+    ],
+    "answer": {
+      "en": "",
+      "fr": ""
+    }
+  }
+}
