@@ -1,3 +1,4 @@
+import { hasPhrase, normalizeText } from "../text";
 import { type Answers, isMissing, type Profile, type Stories } from "./schema";
 import { toUsableProfile } from "./usable";
 
@@ -23,20 +24,17 @@ function* walk(value: unknown, trail: string[] = []): Generator<{ trail: string[
   }
 }
 
-const simplify = (text: string) =>
-  ` ${text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
-
 /** Where the name of an excluded item still shows up in something an employer could read. */
 function findExcludedNames(profile: Profile, answers: Answers, stories: Stories): Gap[] {
   const names = [
     ...profile.experience.filter((e) => e.exclude).map((e) => e.company),
     ...profile.projects.filter((p) => p.exclude).map((p) => p.name),
     ...profile.education.filter((e) => e.exclude).map((e) => e.school),
-  ].filter((name) => !isMissing(name) && simplify(name).trim() !== "");
+  ].filter((name) => !isMissing(name));
 
   return [...walk({ profile: toUsableProfile(profile), answers, stories })].flatMap(({ trail, value }) =>
     names
-      .filter((name) => simplify(value).includes(simplify(name)))
+      .filter((name) => hasPhrase(normalizeText(value), normalizeText(name)))
       .map((name) => ({ kind: "excluded-name" as const, text: `"${name}" appears in ${trail.join(" › ")}` })),
   );
 }

@@ -1,0 +1,41 @@
+{
+  "jobs": [
+    {
+      "id": 101,
+      "internal_job_id": 9,
+      "title": "Full-Stack Developer ",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/101",
+      "location": {
+        "name": "Montréal, Quebec, Canada; Toronto, ON"
+      },
+      "updated_at": "2026-12-16T11:47:52-05:00",
+      "first_published": "2026-12-01T15:40:27-05:00",
+      "language": "en",
+      "content": "&lt;div&gt;&lt;h2&gt;About us&lt;/h2&gt;&lt;p&gt;We&#39;re building tools for the &lt;strong&gt;R&amp;amp;D&lt;/strong&gt; world.&lt;/p&gt;\n&lt;ul&gt;&lt;li&gt;3+ years of experience with React&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;"
+    },
+    {
+      "id": 102,
+      "title": "Développeur web (télétravail)",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/102",
+      "location": {
+        "name": "Canada"
+      },
+      "updated_at": "2026-12-16T11:47:52-05:00",
+      "first_published": null,
+      "content": "&lt;p&gt;Vous travaillez avec les équipes dans une entreprise. Au moins 2 ans d&amp;rsquo;expérience.&lt;/p&gt;"
+    },
+    {
+      "id": 103,
+      "title": "Accountant",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/103",
+      "location": {
+        "name": "Toronto"
+      },
+      "first_published": "2026-12-01T15:40:27-05:00",
+      "content": ""
+    }
+  ],
+  "meta": {
+    "total": 3
+  }
+}

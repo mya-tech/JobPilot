@@ -16,7 +16,7 @@ const NAV = [
 ];
 
 /** A fixed column on desktop, a top bar with scrollable links on small screens. */
-export function Sidebar() {
+export function Sidebar({ recentJobs }: { recentJobs: { id: number; title: string; company: string }[] }) {
   const pathname = usePathname();
 
   return (
@@ -50,11 +50,24 @@ export function Sidebar() {
         })}
       </nav>
 
-      <section aria-labelledby="recent-jobs" className="hidden px-3 text-sm md:block">
+      <section aria-labelledby="recent-jobs" className="hidden min-h-0 overflow-y-auto px-3 text-sm md:block">
         <h2 id="recent-jobs" className="font-medium text-muted-foreground">
           Recent jobs
         </h2>
-        <p className="mt-1 text-muted-foreground">No jobs yet.</p>
+        {recentJobs.length === 0 && <p className="mt-1 text-muted-foreground">No jobs yet.</p>}
+        <ul className="-mx-3 mt-1">
+          {recentJobs.map((job) => (
+            <li key={job.id}>
+              <Link
+                href={`/jobs/${job.id}`}
+                title={`${job.title} at ${job.company}`}
+                className="block truncate rounded-lg px-3 py-1.5 hover:bg-sidebar-accent"
+              >
+                {job.title}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
     </aside>
   );

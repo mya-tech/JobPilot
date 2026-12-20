@@ -1,0 +1,37 @@
+[
+  {
+    "id": "aaaa-1",
+    "text": "Junior Software Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/aaaa-1",
+    "applyUrl": "https://jobs.lever.co/acme/aaaa-1/apply",
+    "createdAt": 1796244665187,
+    "workplaceType": "hybrid",
+    "country": "CA",
+    "categories": {
+      "location": "Toronto, ON",
+      "allLocations": [
+        "Toronto, ON",
+        "Montréal, QC"
+      ],
+      "team": "Eng"
+    },
+    "description": "<div>We build software for the planet.</div>",
+    "lists": [
+      {
+        "text": "Skills & tools",
+        "content": "<li>0-2 years of experience</li><li>SQL</li>"
+      }
+    ],
+    "additional": "<div>Equal opportunity employer.</div>"
+  },
+  {
+    "id": "aaaa-2",
+    "text": "Software Engineering Manager",
+    "hostedUrl": "https://jobs.lever.co/acme/aaaa-2",
+    "createdAt": 1796244665187,
+    "workplaceType": "remote",
+    "categories": {
+      "location": "Canada"
+    }
+  }
+]

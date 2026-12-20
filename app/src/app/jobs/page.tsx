@@ -1,12 +1,156 @@
+import { listCompanies } from "@jobpilot/core/companies";
+import { getDb } from "@jobpilot/core/db";
+import { JOB_STATUSES } from "@jobpilot/core/db/schema";
+import { getFetchProgress } from "@jobpilot/core/fetch";
+import { listJobs } from "@jobpilot/core/jobs";
+import { formatAge, formatDate } from "@jobpilot/core/time";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Badge } from "@/components/badge";
 import { EmptyState, Page } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FetchButton } from "./fetch-button";
 
 export const metadata: Metadata = { title: "Jobs" };
 
-export default function JobsPage() {
+const PAGE_SIZE = 50;
+const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-sm";
+
+export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
+  const params = await searchParams;
+  const get = (key: string) => (typeof params[key] === "string" ? params[key] : "");
+  const query = { q: get("q"), status: get("status"), remote: get("remote"), open: get("open") };
+
+  const db = getDb();
+  const jobs = listJobs(db, {
+    search: query.q,
+    status: JOB_STATUSES.find((status) => status === query.status),
+    remote: query.remote === "yes" ? true : query.remote === "no" ? false : undefined,
+    closed: query.open === "no",
+  });
+  const pages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(get("page"))) || 1));
+  const pageHref = (number: number) => `/jobs?${new URLSearchParams({ ...query, page: String(number) })}`;
+
+  const companies = listCompanies(db);
+  const failing = companies.filter((company) => company.status === "error").length;
+  const filtered = Object.values(query).some(Boolean);
+
   return (
-    <Page title="Jobs" description="Every job found, best matches first.">
-      <EmptyState>No jobs yet.</EmptyState>
+    <Page
+      wide
+      title="Jobs"
+      description="Jobs that match your filters, newest first."
+      actions={<FetchButton initial={getFetchProgress(db)} />}
+    >
+      <form className="flex flex-wrap items-center gap-2" role="search">
+        <Input
+          type="search"
+          name="q"
+          defaultValue={query.q}
+          aria-label="Search"
+          placeholder="Title, company or location"
+          className="w-full sm:w-64"
+        />
+        <select name="status" defaultValue={query.status} aria-label="Status" className={selectClass}>
+          <option value="">Any status</option>
+          {JOB_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {status[0]?.toUpperCase() + status.slice(1)}
+            </option>
+          ))}
+        </select>
+        <select name="remote" defaultValue={query.remote} aria-label="Remote" className={selectClass}>
+          <option value="">Remote or not</option>
+          <option value="yes">Remote</option>
+          <option value="no">Not remote</option>
+        </select>
+        <select name="open" defaultValue={query.open} aria-label="Open or closed" className={selectClass}>
+          <option value="">Open</option>
+          <option value="no">Closed</option>
+        </select>
+        <Button type="submit" variant="outline">
+          Search
+        </Button>
+        {filtered && (
+          <Button asChild variant="ghost">
+            <Link href="/jobs">Clear</Link>
+          </Button>
+        )}
+      </form>
+
+      <div className="mt-4 mb-2 flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
+        <p>
+          {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
+        </p>
+        <Link href="/jobs/companies" className="underline underline-offset-4">
+          Watchlist: {companies.length} companies{failing > 0 && `, ${failing} failing`}
+        </Link>
+      </div>
+
+      {jobs.length === 0 ? (
+        <EmptyState>
+          {filtered ? "No jobs match this search." : "No jobs yet. Use “Fetch now” to look for some."}
+        </EmptyState>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b text-muted-foreground">
+              <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">
+                <th>Job</th>
+                <th className="hidden md:table-cell">Location</th>
+                <th className="hidden lg:table-cell">Remote</th>
+                <th className="hidden sm:table-cell">Posted</th>
+                <th>Age</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {jobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((job) => (
+                <tr key={job.id} className="relative hover:bg-muted [&>td]:px-4 [&>td]:py-2.5">
+                  <td>
+                    {/* The link covers the whole row, so the row is clickable and works with a keyboard. */}
+                    <Link href={`/jobs/${job.id}`} className="font-medium after:absolute after:inset-0">
+                      {job.title}
+                    </Link>
+                    <p className="text-muted-foreground">{job.company}</p>
+                  </td>
+                  <td className="hidden max-w-60 md:table-cell">
+                    <p className="line-clamp-2">{job.location ?? "Unknown"}</p>
+                  </td>
+                  <td className="hidden lg:table-cell">{job.remote ? "Yes" : "No"}</td>
+                  <td className="hidden whitespace-nowrap sm:table-cell">
+                    {job.postedAt ? formatDate(job.postedAt) : "Unknown"}
+                  </td>
+                  <td className="whitespace-nowrap">{formatAge(job.postedAt ?? job.firstSeenAt)}</td>
+                  <td>
+                    <Badge>{job.closedAt ? "closed" : job.status}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pages > 1 && (
+        <nav aria-label="Pages" className="mt-4 flex items-center justify-center gap-3 text-sm">
+          {page > 1 && (
+            <Button asChild variant="outline">
+              <Link href={pageHref(page - 1)}>Previous</Link>
+            </Button>
+          )}
+          <span>
+            Page {page} of {pages}
+          </span>
+          {page < pages && (
+            <Button asChild variant="outline">
+              <Link href={pageHref(page + 1)}>Next</Link>
+            </Button>
+          )}
+        </nav>
+      )}
     </Page>
   );
 }

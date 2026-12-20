@@ -19,14 +19,14 @@ Then open http://localhost:3000. The database is created on first run.
 | `npm test` | Runs the tests |
 | `npm run typecheck` / `npm run lint` | Checks types / code style |
 | `npm run db:generate` | Creates a migration after editing `core/src/db/schema.ts` |
-| `npm run db:migrate` | Applies new migrations |
+| `npm run db:migrate` | Applies new migrations, and fills an empty watchlist |
 | `npm run db:reset` | Development only. Starts an empty database and keeps the old one as a `.bak` file. Stop the app first. |
 
 ## Layout
 
 - `app/`: the Next.js UI
-- `core/`: everything the UI, worker and MCP server share (database, settings, knowledge base)
-- `data/`: my profile and answers. Only the `*.example.json` versions are committed.
+- `core/`: everything the UI, worker and MCP server share (database, settings, knowledge base, job sources)
+- `data/`: my profile and answers. Only the `*.example.json` versions and `companies.json` are committed.
 - `storage/`: the database, PDFs and screenshots. Not committed. Set `JOBPILOT_DATA_DIR` in `.env.local` to move it.
 
 Timestamps are stored in UTC and shown in Toronto time.
@@ -54,3 +54,13 @@ Everything JobPilot knows about me lives in `data/`. The real files are private,
 - Keys starting with `_`, and `note` on a job, are private notes.
 
 The Profile page shows all of it, with a list of gaps. In code, anything written for an employer must read the profile through `getUsableProfile()` from `@jobpilot/core/knowledge`.
+
+### Jobs and watchlist
+
+"Fetch now" on the Jobs page reads the public job boards of every company on the watchlist that uses Greenhouse, Lever or Ashby, and saves the jobs that match the filters in Settings.
+
+- **Watchlist:** `data/companies.json` fills the database the first time. After that the database is what counts, so editing the file has no effect. The job site is detected from the careers URL. Companies on another site show as "adapter pending".
+- **Updates:** a job seen before is updated and keeps its first-seen date. A job that leaves its board is marked closed, never deleted.
+- **Duplicates:** the same job found through two sources is listed once.
+- **Filters:** they apply when a job is first saved. Years of experience are stored, not filtered on.
+- **Errors:** one company failing doesn't stop the others. Its error is shown on the watchlist.

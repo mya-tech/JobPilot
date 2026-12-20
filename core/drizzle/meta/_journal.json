@@ -8,6 +8,13 @@
       "when": 1797703700627,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797741559337,
+      "tag": "0001_job_closing_and_years",
+      "breakpoints": true
     }
   ]
 }

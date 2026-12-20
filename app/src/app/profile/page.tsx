@@ -5,8 +5,6 @@ import { Page } from "@/components/page";
 import { ProfileView } from "./profile-view";
 
 export const metadata: Metadata = { title: "Profile" };
-// Read the files on every visit, so an edit shows up on refresh.
-export const dynamic = "force-dynamic";
 
 const GAP_GROUPS: { kind: Gap["kind"]; title: string; hint: string }[] = [
   { kind: "excluded-name", title: "Excluded names still mentioned", hint: "Reword these before applying anywhere." },

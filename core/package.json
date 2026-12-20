@@ -6,6 +6,9 @@
   "exports": {
     "./db": "./src/db/client.ts",
     "./db/schema": "./src/db/schema.ts",
+    "./companies": "./src/companies/list.ts",
+    "./fetch": "./src/fetch/run.ts",
+    "./jobs": "./src/jobs/list.ts",
     "./knowledge": "./src/knowledge/usable.ts",
     "./knowledge/full": "./src/knowledge/load.ts",
     "./knowledge/gaps": "./src/knowledge/gaps.ts",
@@ -24,10 +27,13 @@
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
+    "entities": "^9.0.0",
+    "html-to-text": "^10.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "@types/html-to-text": "^9.0.4",
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.16",

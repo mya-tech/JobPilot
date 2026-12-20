@@ -5,8 +5,6 @@ import { Page } from "@/components/page";
 import { SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Settings" };
-// Read the database on every visit, not at build time.
-export const dynamic = "force-dynamic";
 
 export default function SettingsPage() {
   return (

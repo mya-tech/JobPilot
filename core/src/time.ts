@@ -6,5 +6,15 @@ const formatter = new Intl.DateTimeFormat("en-CA", {
   timeStyle: "short",
 });
 
+const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, dateStyle: "medium" });
+
 /** Timestamps are stored in UTC and only converted here, for display. */
 export const formatDateTime = (date: Date) => formatter.format(date);
+export const formatDate = (date: Date) => dateFormatter.format(date);
+
+/** "5h" or "3d". */
+export function formatAge(date: Date, now = new Date()): string {
+  const hours = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 3_600_000));
+  if (hours < 1) return "<1h";
+  return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}

@@ -1,0 +1,34 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "bbbb-1",
+      "title": "Backend Engineer",
+      "location": "Toronto",
+      "secondaryLocations": [
+        {
+          "location": "New York"
+        }
+      ],
+      "publishedAt": "2026-08-25T16:50:40.110+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/bbbb-1",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/bbbb-1/application",
+      "descriptionHtml": "<p>You will work with the team.</p>"
+    },
+    {
+      "id": "bbbb-2",
+      "title": "Unlisted Software Engineer",
+      "location": "Toronto",
+      "secondaryLocations": [],
+      "publishedAt": "2026-08-25T16:50:40.110+00:00",
+      "isListed": false,
+      "isRemote": false,
+      "jobUrl": "https://jobs.ashbyhq.com/acme/bbbb-2",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/bbbb-2/application",
+      "descriptionHtml": "<p>Hidden.</p>"
+    }
+  ]
+}

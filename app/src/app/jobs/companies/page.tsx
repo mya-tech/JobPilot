@@ -1,0 +1,69 @@
+import { listCompanies } from "@jobpilot/core/companies";
+import { getDb } from "@jobpilot/core/db";
+import { formatDateTime } from "@jobpilot/core/time";
+import type { Metadata } from "next";
+import { Badge } from "@/components/badge";
+import { Page } from "@/components/page";
+
+export const metadata: Metadata = { title: "Watchlist" };
+
+// Failing companies first, then the ones that can't be fetched yet.
+const ORDER = { error: 0, "adapter pending": 1, "not fetched yet": 2, ok: 3 };
+
+export default function CompaniesPage() {
+  const companies = listCompanies(getDb()).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  const pending = companies.filter((company) => company.status === "adapter pending").length;
+
+  return (
+    <Page
+      wide
+      title="Watchlist"
+      description={`${companies.length} companies. ${pending} use a job site JobPilot can't read yet.`}
+    >
+      <div className="overflow-x-auto rounded-xl border">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b text-muted-foreground">
+            <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">
+              <th>Company</th>
+              <th>Job site</th>
+              <th>Boost</th>
+              <th>Last fetched</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {companies.map((company) => (
+              <tr key={company.id} className="[&>td]:px-4 [&>td]:py-2.5">
+                <td>
+                  {company.careersUrl ? (
+                    <a
+                      href={company.careersUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      {company.name}
+                    </a>
+                  ) : (
+                    company.name
+                  )}
+                </td>
+                <td className="capitalize">{company.ats ?? "Unknown"}</td>
+                <td>×{company.boost}</td>
+                <td className="whitespace-nowrap">
+                  {company.lastFetchedAt ? formatDateTime(company.lastFetchedAt) : "Never"}
+                </td>
+                <td>
+                  <Badge>{company.status}</Badge>
+                  {company.status === "error" && (
+                    <p className="mt-1 text-destructive">{company.lastError}</p>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Page>
+  );
+}

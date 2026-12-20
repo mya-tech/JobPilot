@@ -14,3 +14,4 @@ next-env.d.ts
 # Personal data: only the *.example.json versions are committed
 /data/*.json
 !/data/*.example.json
+!/data/companies.json

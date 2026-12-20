@@ -46,6 +46,7 @@ export const companies = sqliteTable("companies", {
   companyKey: text("company_key").notNull().unique(),
   ats: text("ats", { enum: ATS }),
   slug: text("slug"),
+  /** Workday only, with its server number: "cibc.wd3". */
   tenant: text("tenant"),
   site: text("site"),
   careersUrl: text("careers_url"),
@@ -80,6 +81,10 @@ export const jobs = sqliteTable(
       .$defaultFn(() => new Date()),
     /** Set when the same job was already found through another source. */
     duplicateOfId: integer("duplicate_of_id").references((): AnySQLiteColumn => jobs.id),
+    /** Set when the job disappears from its board, cleared if it comes back. */
+    closedAt: timestamp("closed_at"),
+    /** Years of experience asked for. Shown as a gap, not used as a filter. */
+    yearsRequired: integer("years_required"),
     status: text("status", { enum: JOB_STATUSES }).notNull().default("new"),
     fitScore: integer("fit_score"),
     fitDetails: text("fit_details", { mode: "json" }).$type<unknown>(),

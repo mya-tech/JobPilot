@@ -1,0 +1,100 @@
+import { getDb } from "@jobpilot/core/db";
+import { getDuplicates, getJob } from "@jobpilot/core/jobs";
+import { formatAge, formatDateTime } from "@jobpilot/core/time";
+import { ExternalLinkIcon } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge } from "@/components/badge";
+import { Page } from "@/components/page";
+import { Button } from "@/components/ui/button";
+
+function findJob(id: string) {
+  const job = /^\d+$/.test(id) ? getJob(getDb(), Number(id)) : undefined;
+  return job ?? notFound();
+}
+
+export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Promise<Metadata> {
+  const job = findJob((await params).id);
+  return { title: `${job.title} at ${job.company}` };
+}
+
+export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
+  const job = findJob((await params).id);
+  const duplicates = getDuplicates(getDb(), job.id);
+
+  const details = [
+    ["Location", job.location ?? "Unknown"],
+    ["Remote", job.remote ? "Yes" : "No"],
+    [
+      "Posted",
+      job.postedAt ? `${formatDateTime(job.postedAt)} (${formatAge(job.postedAt)} ago)` : "Unknown",
+    ],
+    ["First seen", formatDateTime(job.firstSeenAt)],
+    ["Experience", job.yearsRequired === null ? "Not stated" : `${job.yearsRequired} years or more`],
+    ["Language", job.language === "fr" ? "French" : "English"],
+    ["Source", job.source],
+  ];
+
+  return (
+    <Page
+      title={job.title}
+      description={job.company}
+      actions={
+        <Button asChild>
+          <a href={job.url} target="_blank" rel="noreferrer">
+            Open posting <ExternalLinkIcon aria-hidden />
+          </a>
+        </Button>
+      }
+    >
+      <div className="space-y-5">
+        <section className="rounded-xl border p-5">
+          <Badge>{job.status}</Badge>{" "}
+          {job.closedAt && <Badge>closed {formatDateTime(job.closedAt)}</Badge>}
+          <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
+            {details.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {job.duplicateOfId && (
+            <p className="mt-4 text-sm">
+              Same job as{" "}
+              <Link href={`/jobs/${job.duplicateOfId}`} className="underline underline-offset-4">
+                this one
+              </Link>
+              .
+            </p>
+          )}
+          {duplicates.length > 0 && (
+            <p className="mt-4 text-sm">
+              Also found on:{" "}
+              {duplicates.map((duplicate) => (
+                <a
+                  key={duplicate.id}
+                  href={duplicate.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mr-2 underline underline-offset-4"
+                >
+                  {duplicate.source}
+                </a>
+              ))}
+            </p>
+          )}
+        </section>
+
+        <section className="rounded-xl border p-5">
+          <h2 className="text-base font-semibold">Description</h2>
+          {/* Plain text on purpose: the posting's HTML is untrusted. */}
+          <div className="mt-3 break-words whitespace-pre-wrap">
+            {job.descriptionText || "This posting has no description."}
+          </div>
+        </section>
+      </div>
+    </Page>
+  );
+}
