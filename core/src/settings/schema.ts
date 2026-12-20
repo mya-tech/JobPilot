@@ -34,6 +34,11 @@ const sections = {
     hardMax: count,
     maxPerCompanyPer7Days: count,
   }),
+  sources: z.object({
+    adzunaEnabled: z.boolean(),
+    /** Adzuna plans limit the number of calls, and the trial has very few. */
+    adzunaMaxCallsPerRun: number().int().min(1).max(100),
+  }),
   autoSubmit: z.object({
     greenhouse: z.boolean(),
     lever: z.boolean(),
@@ -78,6 +83,7 @@ export const settingsPatchSchema = z
     scoring: sections.scoring.partial().strict(),
     freshness: sections.freshness.partial().strict(),
     caps: sections.caps.partial().strict(),
+    sources: sections.sources.partial().strict(),
     autoSubmit: sections.autoSubmit.partial().strict(),
     emails: sections.emails.partial().strict(),
   })
@@ -137,6 +143,7 @@ export const DEFAULT_SETTINGS: Settings = {
     lowWeight: 0.5,
   },
   caps: { dailyCap: 20, overrideMinScore: 85, hardMax: 30, maxPerCompanyPer7Days: 3 },
+  sources: { adzunaEnabled: true, adzunaMaxCallsPerRun: 5 },
   autoSubmit: { greenhouse: false, lever: false, ashby: false },
   emails: { digestTime: "08:00", instantEnabled: true, instantMinScore: 85 },
 };

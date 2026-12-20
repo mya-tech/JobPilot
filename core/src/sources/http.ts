@@ -6,12 +6,16 @@ export interface HttpOptions {
   /** Replaced in tests, so they never touch the network. */
   fetchFn?: typeof fetch;
   retryDelayMs?: number;
+  /** Off when every request counts towards a limit. */
+  retry?: boolean;
 }
 
 export class HttpError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** What the server said. May repeat the request, so don't show it. */
+    readonly body = "",
   ) {
     super(message);
   }
@@ -21,12 +25,12 @@ export class HttpError extends Error {
 export class BotCheckError extends Error {}
 
 /**
- * GET, or POST when there is a body, with a timeout and one retry. A 404 or 403
+ * GET, or POST when there is a body, with a timeout and one retry by default. A 404 or 403
  * won't fix itself, so it isn't retried.
  */
 export async function getText(
   url: string,
-  { fetchFn = fetch, retryDelayMs = 2000 }: HttpOptions = {},
+  { fetchFn = fetch, retryDelayMs = 2000, retry = true }: HttpOptions = {},
   body?: unknown,
 ): Promise<string> {
   const { host } = new URL(url);
@@ -46,7 +50,7 @@ export async function getText(
       if (response.headers.get("cf-mitigated") === "challenge") {
         throw new BotCheckError(`${host} asks for a CAPTCHA`);
       }
-      failure = new HttpError(`${host}: HTTP ${response.status}`, response.status);
+      failure = new HttpError(`${host}: HTTP ${response.status}`, response.status, await response.text());
       if (response.status !== 429 && response.status < 500) throw failure;
     } catch (error) {
       if (error instanceof BotCheckError || error instanceof HttpError) throw error;
@@ -54,7 +58,7 @@ export async function getText(
       const problem = name === "TimeoutError" ? "timed out" : cause instanceof Error ? cause.message : message;
       failure = new Error(`${host}: ${problem}`);
     }
-    if (attempt === 2) throw failure;
+    if (!retry || attempt === 2) throw failure;
     await sleep(retryDelayMs);
   }
 }

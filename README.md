@@ -62,7 +62,7 @@ The Profile page shows all of it, with a list of gaps. In code, anything written
 - **Watchlist:** `data/companies.json` fills the database the first time. After that the database is what counts, so editing the file has no effect. The job site is detected from the careers URL. Companies on another site show as "adapter pending".
 - **Workday:** only jobs in your locations are listed, and descriptions are only loaded for jobs that match.
 - **CAPTCHA:** a company whose site asks for one is marked "blocked" and left alone for a day. JobPilot never tries to get past it.
-- **Adzuna:** searches all of Canada's job ads for your titles and locations, with at most 24 requests per fetch. It needs two free keys in `.env.local`, see `.env.example`, and is skipped without them. Adzuna jobs don't close by themselves.
+- **Adzuna:** searches all of Canada's job ads for your titles and locations, with as few calls as possible: all titles in one search, and one search for the whole Toronto area. Settings has the maximum per fetch (5 by default) and an off switch, and the Jobs page shows how many calls were used in total. It needs two free keys in `.env.local`, see `.env.example`, and is skipped without them. Adzuna jobs don't close by themselves.
 - **Updates:** a job seen before is updated and keeps its first-seen date. A job that leaves its board is marked closed, never deleted.
 - **Duplicates:** the same job found through two sources is listed once. The company's own board comes first, because it has the real apply link.
 - **Filters:** they apply when a job is first saved. Years of experience are stored, not filtered on.

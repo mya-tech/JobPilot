@@ -17,7 +17,7 @@ import leverJson from "../sources/fixtures/lever.json";
 import { greenhouse } from "../sources/greenhouse";
 import type { AdzunaKeys } from "../sources/adzuna";
 import adzunaJson from "../sources/fixtures/adzuna.json";
-import { FetchAlreadyRunningError, getFetchProgress, getFetchWarnings, runFetch } from "./run";
+import { countAdzunaCalls, FetchAlreadyRunningError, getFetchProgress, getFetchWarnings, runFetch } from "./run";
 
 const GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/green/jobs?content=true";
 const LEVER = "https://api.lever.co/v0/postings/lev?mode=json";
@@ -95,7 +95,7 @@ describe("watchlist", () => {
 describe("runFetch", () => {
   it("saves matching jobs from every board and logs the run", async () => {
     const stats = await fetchAll();
-    expect(stats).toEqual({ total: 3, done: 3, new: 4, updated: 0, closed: 0, errors: 0, warnings: [NO_ADZUNA] });
+    expect(stats).toEqual({ total: 3, done: 3, new: 4, updated: 0, closed: 0, errors: 0, adzunaCalls: 0, warnings: [NO_ADZUNA] });
     expect(listJobs(db).map((j) => j.title).sort()).toEqual([
       "Backend Engineer",
       "Développeur web (télétravail)",
@@ -230,11 +230,27 @@ describe("Adzuna", () => {
     expect(job("5002").closedAt).toBeNull();
   });
 
-  it("explains refused keys without showing them, and keeps the other jobs", async () => {
+  it("warns about refused keys without showing them, and keeps the other jobs", async () => {
     const stats = await withAdzuna(() => new Response("", { status: 401 }));
-    expect(stats).toMatchObject({ new: 4, errors: 1 });
-    expect(stats.warnings.join()).toMatch(/Check ADZUNA_APP_ID/);
+    expect(stats).toMatchObject({ new: 4, errors: 0, adzunaCalls: 1 });
+    expect(stats.warnings).toEqual([expect.stringMatching(/Adzuna was stopped for this run.*ADZUNA_APP_ID/)]);
     expect(JSON.stringify(db.select().from(runs).all())).not.toContain("secret-key");
+  });
+
+  it("counts calls over all runs and respects the setting", async () => {
+    updateSettings(db, { sources: { adzunaMaxCallsPerRun: 2 } }, "ui");
+    const many = () => Response.json({ ...adzunaJson, count: 100_000 });
+    expect(await withAdzuna(many)).toMatchObject({ adzunaCalls: 2 });
+    expect(await withAdzuna(many)).toMatchObject({ adzunaCalls: 2 });
+    // Runs from before the counter existed have no number.
+    db.insert(runs).values({ kind: "fetch", status: "ok", startedAt: new Date(), stats: { new: 1 } }).run();
+    expect(countAdzunaCalls(db)).toBe(4);
+  });
+
+  it("makes no call, and gives no warning, when it's turned off", async () => {
+    updateSettings(db, { sources: { adzunaEnabled: false } }, "ui");
+    expect(await withAdzuna(() => Response.json(adzunaJson))).toMatchObject({ total: 3, adzunaCalls: 0, warnings: [] });
+    expect(countAdzunaCalls(db)).toBe(0);
   });
 });
 

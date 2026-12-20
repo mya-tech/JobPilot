@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { companies, runs } from "../db/schema";
@@ -22,6 +22,8 @@ export interface FetchStats extends SaveResult {
   total: number;
   done: number;
   errors: number;
+  /** Every request to Adzuna, including failed ones. */
+  adzunaCalls: number;
   /** Things I should know that aren't tied to one company. */
   warnings: string[];
 }
@@ -104,7 +106,8 @@ export async function runFetch(
   http: HttpOptions = {},
   adzunaKeys = getAdzunaKeys(),
 ): Promise<FetchStats> {
-  const { filters } = getSettings(db);
+  const { filters, sources } = getSettings(db);
+  const useAdzuna = sources.adzunaEnabled && adzunaKeys !== null;
   const queue = db
     .select()
     .from(companies)
@@ -114,12 +117,13 @@ export async function runFetch(
         (!ats || canFetch(ats)) && !(blockedAt && Date.now() - blockedAt.getTime() < BLOCKED_FOR_MS),
     );
   const stats: FetchStats = {
-    total: queue.length + (adzunaKeys ? 1 : 0),
+    total: queue.length + (useAdzuna ? 1 : 0),
     done: 0,
     new: 0,
     updated: 0,
     closed: 0,
     errors: 0,
+    adzunaCalls: 0,
     warnings: [],
   };
   const runId = startRun(db, stats);
@@ -155,14 +159,26 @@ export async function runFetch(
 
   // Last, so its copies of jobs from a company board are recognized right away.
   async function adzuna(keys: NonNullable<typeof adzunaKeys>) {
-    try {
-      const found = await fetchAdzuna(keys, filters, http);
-      // A search isn't a full list, so a job missing from it isn't closed.
-      const saved = db.transaction((tx) => saveJobs(tx, found, filters), { behavior: "immediate" });
-      stats.new += saved.new;
-      stats.updated += saved.updated;
-    } catch (error) {
-      stats.warnings.push(`Adzuna failed: ${describeError(error)}`);
+    const result = await fetchAdzuna(
+      keys,
+      filters,
+      {
+        maxCalls: sources.adzunaMaxCallsPerRun,
+        // Saved before each call, so it's counted even if the app stops halfway.
+        onCall: () => {
+          stats.adzunaCalls++;
+          saveRun({ stats });
+        },
+      },
+      http,
+    );
+    // A search isn't a full list, so a job missing from it isn't closed.
+    const saved = db.transaction((tx) => saveJobs(tx, result.jobs, filters), { behavior: "immediate" });
+    stats.new += saved.new;
+    stats.updated += saved.updated;
+    if (result.refused) stats.warnings.push(`Adzuna was stopped for this run: ${result.refused}.`);
+    if (result.error) {
+      stats.warnings.push(`Adzuna failed: ${describeError(result.error)}`);
       stats.errors++;
     }
     stats.done++;
@@ -170,8 +186,8 @@ export async function runFetch(
 
   try {
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-    if (adzunaKeys) await adzuna(adzunaKeys);
-    else {
+    if (useAdzuna) await adzuna(adzunaKeys);
+    else if (sources.adzunaEnabled) {
       stats.warnings.push(
         "Adzuna was skipped. Add ADZUNA_APP_ID and ADZUNA_APP_KEY to .env.local to use it.",
       );
@@ -188,6 +204,12 @@ export async function runFetch(
     stats,
   });
   return stats;
+}
+
+/** Adzuna calls over all runs, finished or not. */
+export function countAdzunaCalls(db: Db): number {
+  const calls = sql<number | null>`sum(json_extract(${runs.stats}, '$.adzunaCalls'))`;
+  return db.select({ calls }).from(runs).get()?.calls ?? 0;
 }
 
 /** Warnings of the last finished fetch. */

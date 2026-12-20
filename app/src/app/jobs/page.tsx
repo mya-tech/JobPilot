@@ -1,7 +1,7 @@
 import { listCompanies } from "@jobpilot/core/companies";
 import { getDb } from "@jobpilot/core/db";
 import { JOB_STATUSES } from "@jobpilot/core/db/schema";
-import { getFetchProgress, getFetchWarnings } from "@jobpilot/core/fetch";
+import { countAdzunaCalls, getFetchProgress, getFetchWarnings } from "@jobpilot/core/fetch";
 import { listJobs } from "@jobpilot/core/jobs";
 import { formatAge, formatDate } from "@jobpilot/core/time";
 import type { Metadata } from "next";
@@ -38,6 +38,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const companies = listCompanies(db);
   const failing = companies.filter((company) => company.status === "error").length;
   const warnings = getFetchWarnings(db);
+  const adzunaCalls = countAdzunaCalls(db);
   const filtered = Object.values(query).some(Boolean);
 
   return (
@@ -49,10 +50,11 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     >
       <AddJob />
 
-      {warnings.length > 0 && (
+      {(warnings.length > 0 || adzunaCalls > 0) && (
         <details className="mt-3 rounded-xl border px-4 py-3 text-sm">
           <summary className="cursor-pointer">
-            {warnings.length} {warnings.length === 1 ? "warning" : "warnings"} from the last fetch
+            {warnings.length} {warnings.length === 1 ? "warning" : "warnings"} from the last fetch · Adzuna calls
+            used: {adzunaCalls}
           </summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
             {warnings.map((warning) => (

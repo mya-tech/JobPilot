@@ -84,6 +84,21 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           )}
         </Section>
 
+        <Section title="Adzuna">
+          <SwitchField
+            label="Search Adzuna"
+            hint="Needs the two Adzuna keys in .env.local."
+            {...field("sources", "adzunaEnabled")}
+          />
+          {draft.sources.adzunaEnabled && (
+            <NumberField
+              label="Maximum calls per fetch"
+              hint="Each call returns up to 50 jobs and counts towards your Adzuna plan."
+              {...field("sources", "adzunaMaxCallsPerRun")}
+            />
+          )}
+        </Section>
+
         <Section title="Scoring">
           <NumberField
             label="Minimum fit score"

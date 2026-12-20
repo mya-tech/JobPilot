@@ -22,35 +22,79 @@ it("maps a result to a job", () => {
   expect(jobs[2]).toMatchObject({ company: "Unknown company", postedAt: null });
 });
 
-it("builds one search per location from my filters", () => {
-  const searches = buildSearches(filters);
-  expect(searches).toEqual([
-    expect.objectContaining({ where: "Toronto", what_or: "java developer web", category: "it-jobs" }),
-    expect.objectContaining({ what_and: "remote", what_or: "java developer web" }),
-  ]);
-  expect(searches[1]).not.toHaveProperty("where");
+describe("buildSearches", () => {
+  it("puts all titles in one search per location", () => {
+    const searches = buildSearches(filters);
+    expect(searches).toEqual([
+      expect.objectContaining({ where: "Toronto", what_or: "java developer", category: "it-jobs", results_per_page: "50" }),
+      expect.objectContaining({ what_and: "remote", what_or: "java developer" }),
+    ]);
+    expect(searches[1]).not.toHaveProperty("where");
+  });
+
+  it("covers all my default locations within the default number of calls", () => {
+    const searches = buildSearches(DEFAULT_SETTINGS.filters);
+    expect(searches.map(({ where, distance }) => [where, distance])).toEqual([
+      ["Toronto", "40"],
+      ["Montréal", "15"],
+      ["Québec City", "15"],
+      [undefined, undefined],
+    ]);
+    expect(searches.length).toBeLessThanOrEqual(DEFAULT_SETTINGS.sources.adzunaMaxCallsPerRun);
+  });
+
+  it("searches a single suburb by its own name", () => {
+    expect(buildSearches({ ...filters, locations: ["Markham"] })).toMatchObject([{ where: "Markham", distance: "15" }]);
+  });
 });
 
 describe("fetchAdzuna", () => {
-  const run = async (count: number, locations = filters.locations) => {
+  const run = async (maxCalls: number, respond: (call: number) => Response) => {
     const pages: string[] = [];
-    const jobs = await fetchAdzuna(keys, { ...filters, locations }, {
+    let counted = 0;
+    const result = await fetchAdzuna(keys, filters, { maxCalls, onCall: () => counted++ }, {
+      retryDelayMs: 0,
       fetchFn: async (url) => {
         pages.push(new URL(String(url)).pathname.split("/").at(-1)!);
-        return Response.json({ ...adzunaJson, count });
+        return respond(pages.length);
       },
     });
-    return { pages, jobs };
+    expect(counted).toBe(pages.length);
+    return { pages, ...result };
   };
+  const results = (count: number) => () => Response.json({ ...adzunaJson, count });
 
   it("reads further pages and applies my exact filters", async () => {
-    const { pages, jobs } = await run(60);
+    const { pages, jobs } = await run(10, results(60));
     expect(pages).toEqual(["1", "1", "2", "2"]);
     expect(jobs.map((job) => job.externalId)).toEqual(["5002"]);
   });
 
-  it("stays within the request limit", async () => {
-    expect((await run(100_000)).pages).toHaveLength(24);
-    expect((await run(1, Array.from({ length: 40 }, (_, i) => `City ${i}`))).pages).toHaveLength(24);
+  it("stops at the maximum number of calls, after covering every location", async () => {
+    expect((await run(3, results(100_000))).pages).toEqual(["1", "1", "2"]);
+    expect((await run(1, results(100_000))).pages).toEqual(["1"]);
+  });
+
+  it.each([
+    [401, "", "refused the keys"],
+    [403, "", "refused the keys"],
+    [429, "", "call limit"],
+    [403, "Usage limit exceeded", "call limit"],
+    [503, '{"display":"Quota exceeded"}', "call limit"],
+  ])("stops without a retry on HTTP %i %s, and keeps the jobs it has", async (status, body, reason) => {
+    const { pages, jobs, refused, error } = await run(10, (call) =>
+      call === 1 ? results(60)() : new Response(body, { status }),
+    );
+    expect(pages).toHaveLength(2);
+    expect(jobs).toHaveLength(1);
+    expect(refused).toContain(reason);
+    expect(error).toBeUndefined();
+  });
+
+  it("reports other failures as an error, also without a retry", async () => {
+    const { pages, refused, error } = await run(10, () => new Response("", { status: 500 }));
+    expect(pages).toHaveLength(1);
+    expect(refused).toBeUndefined();
+    expect(error).toMatchObject({ message: "api.adzuna.com: HTTP 500" });
   });
 });
