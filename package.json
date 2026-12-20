@@ -1,0 +1,28 @@
+{
+  "name": "jobpilot",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "app",
+    "core"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run db:migrate && npm run dev -w app",
+    "build": "npm run build -w app",
+    "start": "npm run db:migrate && npm run start -w app",
+    "test": "npm run test -w core",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces",
+    "db:generate": "npm run db:generate -w core",
+    "db:migrate": "npm run db:migrate -w core",
+    "db:reset": "npm run db:reset -w core"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "typescript": "~6.0"
+  }
+}

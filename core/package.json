@@ -1,0 +1,32 @@
+{
+  "name": "@jobpilot/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./db": "./src/db/client.ts",
+    "./db/schema": "./src/db/schema.ts",
+    "./settings": "./src/settings/store.ts",
+    "./settings/schema": "./src/settings/schema.ts",
+    "./time": "./src/time.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:reset": "tsx src/db/reset.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2"
+  }
+}

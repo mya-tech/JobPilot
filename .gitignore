@@ -1,0 +1,16 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# Secrets
+.env*
+!.env.example
+
+# Database, PDFs, screenshots
+/storage/
+
+# Personal data: only the *.example.json versions are committed
+/data/*.json
+!/data/*.example.json

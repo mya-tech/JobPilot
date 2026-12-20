@@ -1,0 +1,123 @@
+import { z } from "zod";
+
+const keywordList = z.array(z.string().trim().min(1)).max(200);
+const number = () => z.number("Enter a number");
+const score = number().int().min(0).max(100);
+const weight = number().min(0).max(2);
+const hours = number().int().positive();
+const count = number().int().min(0).max(1000);
+
+const sections = {
+  filters: z.object({
+    titles: keywordList.min(1, "Add at least one"),
+    locations: keywordList.min(1, "Add at least one"),
+    excludeKeywords: keywordList,
+    skipAboveYearsEnabled: z.boolean(),
+    skipAboveYears: number().int().min(0).max(50),
+  }),
+  scoring: z.object({
+    minFitScore: score,
+  }),
+  /** Each limit is the maximum age, in hours, of a job in that tier. */
+  freshness: z.object({
+    priorityMaxHours: hours,
+    importantMaxHours: hours,
+    normalMaxHours: hours,
+    priorityWeight: weight,
+    importantWeight: weight,
+    normalWeight: weight,
+    lowWeight: weight,
+  }),
+  caps: z.object({
+    dailyCap: count,
+    overrideMinScore: score,
+    hardMax: count,
+    maxPerCompanyPer7Days: count,
+  }),
+  autoSubmit: z.object({
+    greenhouse: z.boolean(),
+    lever: z.boolean(),
+    ashby: z.boolean(),
+  }),
+  emails: z.object({
+    digestTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, e.g. 08:00"),
+    instantEnabled: z.boolean(),
+    instantMinScore: score,
+  }),
+};
+
+export const settingsSchema = z.object(sections).superRefine((s, ctx) => {
+  const { priorityMaxHours, importantMaxHours, normalMaxHours } = s.freshness;
+  if (importantMaxHours <= priorityMaxHours) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["freshness", "importantMaxHours"],
+      message: "Must be higher than the Priority limit",
+    });
+  }
+  if (normalMaxHours <= importantMaxHours) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["freshness", "normalMaxHours"],
+      message: "Must be higher than the Important limit",
+    });
+  }
+  if (s.caps.hardMax < s.caps.dailyCap) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["caps", "hardMax"],
+      message: "Can't be lower than the daily cap",
+    });
+  }
+});
+
+/** Any subset of settings. Unknown keys are rejected, so a typo can't pass silently. */
+export const settingsPatchSchema = z
+  .strictObject({
+    filters: sections.filters.partial().strict(),
+    scoring: sections.scoring.partial().strict(),
+    freshness: sections.freshness.partial().strict(),
+    caps: sections.caps.partial().strict(),
+    autoSubmit: sections.autoSubmit.partial().strict(),
+    emails: sections.emails.partial().strict(),
+  })
+  .partial();
+
+export type Settings = z.infer<typeof settingsSchema>;
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+
+export const DEFAULT_SETTINGS: Settings = {
+  filters: {
+    titles: [
+      "software developer",
+      "software engineer",
+      "full stack",
+      "junior developer",
+      "new grad",
+      "web developer",
+      "frontend",
+      "backend",
+      "AI engineer",
+      "ML engineer",
+      "machine learning engineer",
+      "application developer",
+    ],
+    locations: ["Toronto", "Mississauga", "Markham", "Montréal", "Québec City", "Remote Canada"],
+    excludeKeywords: ["senior staff", "principal", "director"],
+    skipAboveYearsEnabled: false,
+    skipAboveYears: 5,
+  },
+  scoring: { minFitScore: 60 },
+  freshness: {
+    priorityMaxHours: 24,
+    importantMaxHours: 48,
+    normalMaxHours: 168,
+    priorityWeight: 1,
+    importantWeight: 0.9,
+    normalWeight: 0.75,
+    lowWeight: 0.5,
+  },
+  caps: { dailyCap: 20, overrideMinScore: 85, hardMax: 30, maxPerCompanyPer7Days: 3 },
+  autoSubmit: { greenhouse: false, lever: false, ashby: false },
+  emails: { digestTime: "08:00", instantEnabled: true, instantMinScore: 85 },
+};
