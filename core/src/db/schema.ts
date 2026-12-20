@@ -22,6 +22,8 @@ export const APPLICATION_STATUSES = [
   "offer",
   "rejected",
 ] as const;
+/** The employer has it. These block a second application to the same job. */
+export const SENT_STATUSES = ["submitted", "applied", "interview", "offer", "rejected"] as const;
 export const RUN_KINDS = ["fetch", "pipeline", "digest"] as const;
 export const ACTORS = ["ui", "worker", "mcp"] as const;
 
@@ -53,6 +55,8 @@ export const companies = sqliteTable("companies", {
   boost: real("boost").notNull().default(1),
   lastFetchedAt: timestamp("last_fetched_at"),
   lastError: text("last_error"),
+  /** When its job site last answered with a CAPTCHA. */
+  blockedAt: timestamp("blocked_at"),
   createdAt: createdAt(),
 });
 
@@ -116,7 +120,7 @@ export const applications = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [
-    // "Never apply twice". Covers the statuses after submitting too, otherwise
+    // "Never apply twice", with the same list as SENT_STATUSES. Covers the statuses after submitting too, otherwise
     // a job that reached "interview" could be applied to again.
     uniqueIndex("applications_one_sent_per_job")
       .on(t.jobId)

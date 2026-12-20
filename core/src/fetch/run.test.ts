@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { AlreadyAppliedError, getApplication, markApplied } from "../applications/manual";
 import { listCompanies } from "../companies/list";
 import { companiesFileSchema, seedCompanies } from "../companies/seed";
 import type { Db } from "../db/client";
 import { companies, jobs, runs } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import { listJobs } from "../jobs/list";
-import { saveBoard } from "../jobs/save";
+import { saveJobs } from "../jobs/save";
 import { DEFAULT_SETTINGS } from "../settings/schema";
 import { updateSettings } from "../settings/store";
 import companiesJson from "../../../data/companies.json";
@@ -14,11 +15,15 @@ import ashbyJson from "../sources/fixtures/ashby.json";
 import greenhouseJson from "../sources/fixtures/greenhouse.json";
 import leverJson from "../sources/fixtures/lever.json";
 import { greenhouse } from "../sources/greenhouse";
-import { FetchAlreadyRunningError, getFetchProgress, runFetch } from "./run";
+import type { AdzunaKeys } from "../sources/adzuna";
+import adzunaJson from "../sources/fixtures/adzuna.json";
+import { FetchAlreadyRunningError, getFetchProgress, getFetchWarnings, runFetch } from "./run";
 
 const GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/green/jobs?content=true";
 const LEVER = "https://api.lever.co/v0/postings/lev?mode=json";
 const ASHBY = "https://api.ashbyhq.com/posting-api/job-board/ash";
+
+const NO_ADZUNA = expect.stringContaining("Adzuna was skipped");
 
 let db: Db;
 let responses: Record<string, () => Response>;
@@ -46,10 +51,12 @@ beforeEach(() => {
     { name: "Green", careersUrl: "https://job-boards.greenhouse.io/green" },
     { name: "Lev", careersUrl: "https://jobs.lever.co/lev" },
     { name: "Ash", careersUrl: "https://jobs.ashbyhq.com/ash" },
-    { name: "Bank", careersUrl: "https://bank.wd3.myworkdayjobs.com/en-US/Careers", boost: 1.2 },
+    { name: "Bank", careersUrl: "https://bank.example/careers", boost: 1.2, ats: "other" },
   ]);
 });
 
+// null: without Adzuna, whatever is in my own .env.local.
+const fetchAll = (keys: AdzunaKeys | null = null) => runFetch(db, http, keys);
 const company = (name: string) => listCompanies(db).find((c) => c.name === name)!;
 const job = (externalId: string) => db.select().from(jobs).where(eq(jobs.externalId, externalId)).get()!;
 
@@ -57,9 +64,7 @@ describe("watchlist", () => {
   it("detects each ATS and marks the ones without an adapter", () => {
     expect(company("Green")).toMatchObject({ ats: "greenhouse", slug: "green", status: "not fetched yet" });
     expect(company("Bank")).toMatchObject({
-      ats: "workday",
-      tenant: "bank.wd3",
-      site: "Careers",
+      ats: "other",
       boost: 1.2,
       status: "adapter pending",
     });
@@ -80,8 +85,8 @@ describe("watchlist", () => {
     const page = "https://mystery.example/careers";
     db.insert(companies).values({ name: "Mystery", companyKey: "mystery", careersUrl: page }).run();
     responses[page] = () => new Response('<a href="https://jobs.lever.co/lev">Jobs</a>');
-    await runFetch(db, http);
-    await runFetch(db, http);
+    await fetchAll();
+    await fetchAll();
     expect(company("Mystery")).toMatchObject({ ats: "lever", slug: "lev" });
     expect(requests.filter((url) => url === page)).toHaveLength(1);
   });
@@ -89,8 +94,8 @@ describe("watchlist", () => {
 
 describe("runFetch", () => {
   it("saves matching jobs from every board and logs the run", async () => {
-    const stats = await runFetch(db, http);
-    expect(stats).toEqual({ total: 3, done: 3, new: 4, updated: 0, closed: 0, errors: 0 });
+    const stats = await fetchAll();
+    expect(stats).toEqual({ total: 3, done: 3, new: 4, updated: 0, closed: 0, errors: 0, warnings: [NO_ADZUNA] });
     expect(listJobs(db).map((j) => j.title).sort()).toEqual([
       "Backend Engineer",
       "Développeur web (télétravail)",
@@ -98,13 +103,14 @@ describe("runFetch", () => {
       "Junior Software Engineer",
     ]);
     expect(db.select().from(runs).all()).toMatchObject([{ kind: "fetch", status: "ok", stats }]);
+    expect(getFetchWarnings(db)).toEqual([NO_ADZUNA]);
     expect(getFetchProgress(db)).toBeNull();
     expect(company("Green").status).toBe("ok");
     expect(company("Bank").status).toBe("adapter pending");
   });
 
   it("updates a known job without touching when it was first seen or my status", async () => {
-    await runFetch(db, http);
+    await fetchAll();
     const firstSeenAt = new Date("2026-01-01T00:00:00Z");
     db.update(jobs).set({ firstSeenAt, status: "shortlisted" }).where(eq(jobs.externalId, "101")).run();
     const changed = structuredClone(greenhouseJson);
@@ -112,45 +118,45 @@ describe("runFetch", () => {
     changed.jobs[0]!.title = "Platform Wizard";
     responses[GREENHOUSE] = () => Response.json(changed);
 
-    expect(await runFetch(db, http)).toMatchObject({ new: 0, updated: 1, closed: 0 });
+    expect(await fetchAll()).toMatchObject({ new: 0, updated: 1, closed: 0 });
     expect(job("101")).toMatchObject({ title: "Platform Wizard", firstSeenAt, status: "shortlisted" });
   });
 
   it("closes a job that disappears, and reopens it if it comes back", async () => {
-    await runFetch(db, http);
+    await fetchAll();
     responses[GREENHOUSE] = () => Response.json({ jobs: greenhouseJson.jobs.slice(1) });
-    expect(await runFetch(db, http)).toMatchObject({ closed: 1 });
+    expect(await fetchAll()).toMatchObject({ closed: 1 });
     expect(job("101").closedAt).toBeInstanceOf(Date);
     expect(listJobs(db, { closed: true }).map((j) => j.title)).toEqual(["Full-Stack Developer"]);
-    expect(await runFetch(db, http)).toMatchObject({ closed: 0 });
+    expect(await fetchAll()).toMatchObject({ closed: 0 });
 
     responses[GREENHOUSE] = () => Response.json(greenhouseJson);
-    expect(await runFetch(db, http)).toMatchObject({ new: 0, updated: 1 });
+    expect(await fetchAll()).toMatchObject({ new: 0, updated: 1 });
     expect(job("101").closedAt).toBeNull();
   });
 
   it("doesn't close jobs because a filter changed", async () => {
-    await runFetch(db, http);
+    await fetchAll();
     updateSettings(db, { filters: { titles: ["nothing like this"] } }, "ui");
-    expect(await runFetch(db, http)).toMatchObject({ closed: 0 });
+    expect(await fetchAll()).toMatchObject({ closed: 0 });
     expect(listJobs(db)).toHaveLength(4);
   });
 
   it("keeps going when one company fails, and keeps that company's jobs open", async () => {
-    await runFetch(db, http);
+    await fetchAll();
     responses[LEVER] = () => new Response("", { status: 404 });
-    expect(await runFetch(db, http)).toMatchObject({ done: 3, errors: 1, closed: 0 });
+    expect(await fetchAll()).toMatchObject({ done: 3, errors: 1, closed: 0 });
     expect(company("Lev")).toMatchObject({ status: "error", lastError: "api.lever.co: HTTP 404" });
     expect(company("Ash").status).toBe("ok");
 
     responses[LEVER] = () => Response.json(leverJson);
-    await runFetch(db, http);
+    await fetchAll();
     expect(company("Lev")).toMatchObject({ status: "ok", lastError: null });
   });
 
   it("reports a board whose format changed", async () => {
     responses[ASHBY] = () => Response.json({ jobs: [{ id: 5 }] });
-    expect(await runFetch(db, http)).toMatchObject({ errors: 1 });
+    expect(await fetchAll()).toMatchObject({ errors: 1 });
     expect(company("Ash").lastError).toMatch(/Unexpected data from the board: jobs\[0\]\.id/);
   });
 
@@ -158,14 +164,14 @@ describe("runFetch", () => {
     let calls = 0;
     responses[LEVER] = () => (++calls === 1 ? new Response("", { status: 503 }) : Response.json(leverJson));
     responses[ASHBY] = () => new Response("", { status: 404 });
-    expect(await runFetch(db, http)).toMatchObject({ errors: 1 });
+    expect(await fetchAll()).toMatchObject({ errors: 1 });
     expect(requests.filter((url) => url === LEVER)).toHaveLength(2);
     expect(requests.filter((url) => url === ASHBY)).toHaveLength(1);
   });
 
   it("marks the run as failed when every company fails", async () => {
     responses = {};
-    expect(await runFetch(db, http)).toMatchObject({ errors: 3 });
+    expect(await fetchAll()).toMatchObject({ errors: 3 });
     expect(db.select().from(runs).get()).toMatchObject({ status: "failed" });
   });
 
@@ -182,45 +188,102 @@ describe("runFetch", () => {
       // Empty boards, so the ids don't clash between companies.
       return Response.json(String(url).includes("lever") ? [] : { jobs: [] });
     };
-    expect(await runFetch(db, { fetchFn })).toMatchObject({ done: 13, errors: 0 });
+    expect(await runFetch(db, { fetchFn }, null)).toMatchObject({ done: 13, errors: 0 });
     expect(most).toBe(3);
   });
 
   it("refuses to start twice, but recovers from an interrupted run", async () => {
-    const first = runFetch(db, http);
+    const first = fetchAll();
     expect(getFetchProgress(db)).toEqual({ done: 0, total: 3 });
-    await expect(runFetch(db, http)).rejects.toThrow(FetchAlreadyRunningError);
+    await expect(fetchAll()).rejects.toThrow(FetchAlreadyRunningError);
     await first;
 
     db.insert(runs)
       .values({ kind: "fetch", status: "running", startedAt: new Date(Date.now() - 60 * 60_000) })
       .run();
-    expect(await runFetch(db, http)).toMatchObject({ done: 3 });
+    expect(await fetchAll()).toMatchObject({ done: 3 });
     expect(db.select().from(runs).all().map((r) => r.status)).toEqual(["ok", "failed", "ok"]);
   });
 });
 
-describe("duplicates", () => {
-  it("links the same job from another source to the first one, and lists it once", () => {
-    const board = greenhouse.parse(greenhouseJson, { company: "Acme Inc.", slug: "acme" });
-    const { filters } = DEFAULT_SETTINGS;
-    saveBoard(db, { company: "Acme Inc.", source: "greenhouse" }, board, filters);
-    const copy = { ...board[0]!, source: "adzuna" as const, externalId: "z1", company: "Acme", location: "Toronto" };
-    const other = { ...copy, externalId: "z2", title: "Senior Full-Stack Developer" };
-    saveBoard(db, { company: "Acme", source: "adzuna" }, [copy, other], filters);
+describe("Adzuna", () => {
+  const keys = { appId: "id", appKey: "secret-key" };
+  const withAdzuna = (respond: () => Response) => {
+    const original = http.fetchFn;
+    return runFetch(
+      db,
+      { ...http, fetchFn: (url) => (String(url).includes("adzuna") ? Promise.resolve(respond()) : original(url)) },
+      keys,
+    );
+  };
 
+  it("links its copy of a job to the company board, and lists the job once", async () => {
+    expect(await withAdzuna(() => Response.json(adzunaJson))).toMatchObject({ total: 4, done: 4, errors: 0, warnings: [] });
+    const main = job("101");
+    expect(job("5001")).toMatchObject({ source: "adzuna", company: "Green Inc.", duplicateOfId: main.id });
+    expect(listJobs(db).filter((j) => j.title === "Full-Stack Developer").map((j) => j.id)).toEqual([main.id]);
+  });
+
+  it("doesn't close a job that is missing from the next search", async () => {
+    await withAdzuna(() => Response.json(adzunaJson));
+    expect(await withAdzuna(() => Response.json({ count: 0, results: [] }))).toMatchObject({ closed: 0 });
+    expect(job("5002").closedAt).toBeNull();
+  });
+
+  it("explains refused keys without showing them, and keeps the other jobs", async () => {
+    const stats = await withAdzuna(() => new Response("", { status: 401 }));
+    expect(stats).toMatchObject({ new: 4, errors: 1 });
+    expect(stats.warnings.join()).toMatch(/Check ADZUNA_APP_ID/);
+    expect(JSON.stringify(db.select().from(runs).all())).not.toContain("secret-key");
+  });
+});
+
+describe("a site with a CAPTCHA", () => {
+  it("is marked as blocked, without a retry, and left alone for a day", async () => {
+    responses[LEVER] = () => new Response("", { status: 429, headers: { "cf-mitigated": "challenge" } });
+    expect(await fetchAll()).toMatchObject({ errors: 0, warnings: [expect.stringContaining("Lev is blocked"), NO_ADZUNA] });
+    expect(company("Lev")).toMatchObject({ status: "blocked", lastError: "api.lever.co asks for a CAPTCHA" });
+    await fetchAll();
+    expect(requests.filter((url) => url === LEVER)).toHaveLength(1);
+
+    db.update(companies).set({ blockedAt: new Date(Date.now() - 25 * 60 * 60_000) }).where(eq(companies.name, "Lev")).run();
+    responses[LEVER] = () => Response.json(leverJson);
+    await fetchAll();
+    expect(company("Lev")).toMatchObject({ status: "ok", blockedAt: null });
+  });
+});
+
+describe("duplicates across sources", () => {
+  const { filters } = DEFAULT_SETTINGS;
+  const [original] = greenhouse.parse(greenhouseJson, { company: "Acme Inc.", slug: "acme" });
+  const fromBoard = original!;
+  const copy = { ...fromBoard, source: "adzuna" as const, externalId: "z1", company: "Acme", location: "Toronto, Ontario, Canada" };
+  const save = (found: typeof fromBoard) => db.transaction((tx) => saveJobs(tx, [found], filters));
+
+  it("keeps the company board as the main job, whichever came first", () => {
+    save(copy);
+    save({ ...copy, externalId: "z2", title: "Web Developer" });
+    save(fromBoard);
     expect(job("z1").duplicateOfId).toBe(job("101").id);
+    expect(job("101").duplicateOfId).toBeNull();
     expect(job("z2").duplicateOfId).toBeNull();
-    expect(listJobs(db).map((j) => j.title).sort()).toEqual([
-      "Développeur web (télétravail)",
-      "Full-Stack Developer",
-      "Senior Full-Stack Developer",
-    ]);
+  });
+
+  it("moves my status and application to the main job, so I can't apply twice", () => {
+    save(copy);
+    db.update(jobs).set({ status: "shortlisted" }).run();
+    markApplied(db, job("z1").id, { date: "2026-01-05", note: "" });
+    save(fromBoard);
+    expect(job("101").status).toBe("shortlisted");
+    expect(getApplication(db, job("101").id)).toMatchObject({ status: "applied" });
+    for (const id of ["101", "z1"]) {
+      expect(() => markApplied(db, job(id).id, { date: "2026-01-06", note: "" })).toThrow(AlreadyAppliedError);
+    }
   });
 });
 
 it("searches without caring about accents or case", async () => {
-  await runFetch(db, http);
+  await fetchAll();
   expect(listJobs(db, { search: "MONTREAL full stack" }).map((j) => j.title)).toEqual(["Full-Stack Developer"]);
   expect(listJobs(db, { remote: true })).toHaveLength(2);
   expect(listJobs(db, { status: "skipped" })).toEqual([]);

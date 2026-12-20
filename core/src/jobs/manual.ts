@@ -1,0 +1,183 @@
+import { and, eq, or } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "../db/client";
+import { companies, jobs } from "../db/schema";
+import { ADAPTERS } from "../sources";
+import { getJson, type HttpOptions } from "../sources/http";
+import { type NormalizedJob, normalizeJob, webUrl } from "../sources/normalize";
+import { fetchWorkdayJob, parseWorkdayUrl } from "../sources/workday";
+import { toCompanyKey } from "../text";
+import { detectLanguage, extractYearsRequired } from "./extract";
+import { linkDuplicate, saveJobs } from "./save";
+
+export type JobLink =
+  | { ats: "greenhouse" | "lever" | "ashby"; slug: string; externalId: string }
+  | { ats: "workday"; tenant: string; site: string; path: string; externalId: string };
+
+/**
+ * Recognizes a link to one job on a known ATS. Checks the exact host name, so a
+ * lookalike address or a link hidden in the query can't pass for one.
+ */
+export function parseJobUrl(url: string): JobLink | null {
+  const { hostname, pathname, searchParams } = new URL(url);
+  const [slug, second, third] = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+
+  if (/^(job-)?boards\.greenhouse\.io$/.test(hostname)) {
+    if (slug === "embed") {
+      const [board, token] = [searchParams.get("for"), searchParams.get("token")];
+      return board && token ? { ats: "greenhouse", slug: board, externalId: token } : null;
+    }
+    return slug && second === "jobs" && third ? { ats: "greenhouse", slug, externalId: third } : null;
+  }
+  if (hostname === "jobs.lever.co" || hostname === "jobs.ashbyhq.com") {
+    const ats = hostname === "jobs.lever.co" ? "lever" : "ashby";
+    return slug && second ? { ats, slug, externalId: second } : null;
+  }
+  const workday = parseWorkdayUrl(url);
+  return workday && { ats: "workday", ...workday };
+}
+
+/** The same link without tracking, so pasting it twice finds the same job. */
+function cleanUrl(url: string): string {
+  const clean = new URL(url);
+  clean.hash = "";
+  for (const key of [...clean.searchParams.keys()]) {
+    if (/^(utm_.*|gh_src|source|src|ref|refid|trk|trackingid|lever-.*)$/i.test(key)) clean.searchParams.delete(key);
+  }
+  return clean.toString();
+}
+
+async function fetchLinkedJob(db: Db, link: JobLink, http?: HttpOptions): Promise<NormalizedJob> {
+  const onWatchlist = db
+    .select({ name: companies.name })
+    .from(companies)
+    .where(
+      and(
+        eq(companies.ats, link.ats),
+        link.ats === "workday"
+          ? and(eq(companies.tenant, link.tenant), eq(companies.site, link.site))
+          : eq(companies.slug, link.slug),
+      ),
+    )
+    .get();
+
+  if (link.ats === "workday") {
+    const company = onWatchlist?.name ?? capitalize(link.tenant.split(".")[0] ?? link.tenant);
+    return fetchWorkdayJob({ ...link, company }, link.path, http);
+  }
+  const adapter = ADAPTERS[link.ats];
+  if (!adapter) throw new Error(`No adapter for ${link.ats}`);
+  const board = { company: onWatchlist?.name ?? capitalize(link.slug), slug: link.slug };
+  const job = adapter
+    .parse(await getJson(adapter.boardUrl(link.slug), http), board)
+    .find(({ externalId }) => externalId === link.externalId);
+  if (!job) throw new Error("This job is no longer on the company's board");
+  return job;
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export interface AddedJob {
+  id: number;
+  /** "basic" means only the link is known, and I have to fill in the rest. */
+  result: "added" | "already saved" | "basic";
+  /** Why a known job site couldn't be read. */
+  problem?: string;
+}
+
+/**
+ * Adds a job from its link. Only known job sites are contacted. Any other page,
+ * like LinkedIn or Indeed, is saved as a link without opening it.
+ */
+export async function addJobByUrl(db: Db, input: string, http?: HttpOptions): Promise<AddedJob> {
+  const url = cleanUrl(webUrl.parse(input.trim()));
+  const link = parseJobUrl(url);
+  const greenhouseId = new URL(url).searchParams.get("gh_jid");
+  const saved = db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      or(
+        eq(jobs.url, url),
+        eq(jobs.applyUrl, url),
+        and(eq(jobs.source, "manual"), eq(jobs.externalId, url)),
+        link ? and(eq(jobs.source, link.ats), eq(jobs.externalId, link.externalId)) : undefined,
+        // Companies also show Greenhouse jobs on their own site, with this number.
+        greenhouseId ? and(eq(jobs.source, "greenhouse"), eq(jobs.externalId, greenhouseId)) : undefined,
+      ),
+    )
+    .get();
+  if (saved) return { id: saved.id, result: "already saved" };
+
+  let job: NormalizedJob | undefined;
+  let problem: string | undefined;
+  if (link) {
+    try {
+      job = await fetchLinkedJob(db, link, http);
+    } catch (error) {
+      problem = error instanceof z.ZodError ? "Unexpected data from the job site" : (error as Error).message;
+    }
+  }
+  const basic = !job;
+  job ??= normalizeJob({
+    source: "manual",
+    externalId: url,
+    company: new URL(url).hostname.replace(/^www\./, ""),
+    title: "Untitled job",
+    location: null,
+    remote: false,
+    url,
+    applyUrl: url,
+    descriptionHtml: "",
+    postedAt: null,
+  });
+
+  const { source, externalId } = job;
+  const row = db.transaction(
+    (tx) => {
+      saveJobs(tx, [job], null);
+      return tx
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(eq(jobs.source, source), eq(jobs.externalId, externalId)))
+        .get();
+    },
+    { behavior: "immediate" },
+  );
+  if (!row) throw new Error("The job was not saved");
+  return { id: row.id, result: basic ? "basic" : "added", problem };
+}
+
+export const jobDetailsSchema = z.strictObject({
+  title: z.string().trim().min(1, "Add a title").max(300),
+  company: z.string().trim().min(1, "Add a company").max(200),
+  location: z.string().trim().max(300),
+  remote: z.boolean(),
+  description: z.string().trim().max(100_000),
+});
+export type JobDetails = z.infer<typeof jobDetailsSchema>;
+
+/** Fills in a job that was saved from a link only. Fetched jobs would be overwritten, so they can't be edited. */
+export function updateManualJob(db: Db, id: number, input: unknown) {
+  const { description, location, company, ...details } = jobDetailsSchema.parse(input);
+  db.transaction(
+    (tx) => {
+      const { changes } = tx
+        .update(jobs)
+        .set({
+          ...details,
+          company,
+          companyKey: toCompanyKey(company),
+          location: location || null,
+          descriptionText: description,
+          language: detectLanguage(description),
+          yearsRequired: extractYearsRequired(description),
+        })
+        .where(and(eq(jobs.id, id), eq(jobs.source, "manual")))
+        .run();
+      if (changes === 0) throw new Error("Only jobs added by hand can be edited");
+      linkDuplicate(tx, id);
+    },
+    { behavior: "immediate" },
+  );
+}

@@ -10,6 +10,16 @@ const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, da
 
 /** Timestamps are stored in UTC and only converted here, for display. */
 export const formatDateTime = (date: Date) => formatter.format(date);
+const dayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** The day in Toronto as YYYY-MM-DD, for date inputs. */
+export const toDateInput = (date: Date) => dayFormatter.format(date);
+
 export const formatDate = (date: Date) => dateFormatter.format(date);
 
 /** "5h" or "3d". */

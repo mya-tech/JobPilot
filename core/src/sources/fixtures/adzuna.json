@@ -1,0 +1,69 @@
+{
+  "count": 3,
+  "mean": 80000,
+  "results": [
+    {
+      "id": "5001",
+      "title": "<strong>Full</strong>-Stack Developer",
+      "company": {
+        "display_name": "Green Inc."
+      },
+      "location": {
+        "display_name": "Montréal, Quebec",
+        "area": [
+          "Canada",
+          "Quebec",
+          "Montréal"
+        ]
+      },
+      "description": "We&#39;re building <strong>tools</strong> for…",
+      "created": "2026-12-18T10:00:00Z",
+      "redirect_url": "https://www.adzuna.ca/land/ad/5001?utm_medium=api",
+      "category": {
+        "tag": "it-jobs",
+        "label": "IT Jobs"
+      }
+    },
+    {
+      "id": 5002,
+      "title": "Remote Java Developer",
+      "company": {
+        "display_name": "Other Corp"
+      },
+      "location": {
+        "display_name": "Vancouver, British Columbia",
+        "area": [
+          "Canada",
+          "British Columbia",
+          "Vancouver"
+        ]
+      },
+      "description": "Java.",
+      "created": "2026-12-18T10:00:00Z",
+      "redirect_url": "https://www.adzuna.ca/land/ad/5002",
+      "category": {
+        "tag": "it-jobs",
+        "label": "IT Jobs"
+      }
+    },
+    {
+      "id": "5003",
+      "title": "Senior Java Developer",
+      "company": {},
+      "location": {
+        "display_name": "Toronto, Ontario",
+        "area": [
+          "Canada",
+          "Ontario",
+          "Toronto"
+        ]
+      },
+      "description": "Java.",
+      "redirect_url": "https://www.adzuna.ca/land/ad/5003",
+      "category": {
+        "tag": "it-jobs",
+        "label": "IT Jobs"
+      }
+    }
+  ]
+}

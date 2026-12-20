@@ -13,4 +13,4 @@ export const hasPhrase = (text: string, phrase: string) =>
 
 /** Identifies a company across sources: "Acme, Inc." → "acme". */
 export const toCompanyKey = (name: string) =>
-  normalizeText(name).replace(/ (inc|ltd|llc|corp|limited|incorporated)$/, "");
+  normalizeText(name).replace(/( (inc|ltd|llc|corp|corporation|limited|incorporated|(?<! of )canada))+$/, "");

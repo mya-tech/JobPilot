@@ -2,22 +2,28 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { companies, runs } from "../db/schema";
-import { type SaveResult, saveBoard } from "../jobs/save";
+import { getCompanyJobs, type SaveResult, saveBoard, saveJobs } from "../jobs/save";
 import type { Settings } from "../settings/schema";
 import { getSettings } from "../settings/store";
-import { ADAPTERS } from "../sources";
+import { ADAPTERS, canFetch } from "../sources";
+import { fetchAdzuna, getAdzunaKeys } from "../sources/adzuna";
 import { detectAts } from "../sources/detect";
-import { getText, type HttpOptions } from "../sources/http";
+import { BotCheckError, getJson, getText, type HttpOptions } from "../sources/http";
+import { fetchWorkday } from "../sources/workday";
 
 const CONCURRENCY = 3;
 /** A run older than this was interrupted, e.g. the laptop went to sleep. */
 const STALE_AFTER_MS = 15 * 60_000;
+/** A site that showed a CAPTCHA is left alone for a day. */
+const BLOCKED_FOR_MS = 24 * 60 * 60_000;
 
 export interface FetchStats extends SaveResult {
   /** Companies to check, and how many are done. */
   total: number;
   done: number;
   errors: number;
+  /** Things I should know that aren't tied to one company. */
+  warnings: string[];
 }
 
 export class FetchAlreadyRunningError extends Error {}
@@ -76,24 +82,46 @@ async function fetchCompany(
 ): Promise<SaveResult> {
   const company = await findAts(db, listed, http);
   const source = company.ats;
+  if (source === "workday") {
+    const { name, tenant, site } = company;
+    if (!tenant || !site) throw new Error("The Workday tenant or site is missing");
+    const known = getCompanyJobs(db, name, source).map((job) => ({ ...job, closed: job.closedAt !== null }));
+    const { jobs, openIds } = await fetchWorkday({ company: name, tenant, site }, filters, known, http);
+    return saveBoard(db, { company: name, source }, jobs, filters, openIds);
+  }
+
   const adapter = source && ADAPTERS[source];
   if (!adapter || source === "other") return { new: 0, updated: 0, closed: 0 };
   if (!company.slug) throw new Error("The board name (slug) is missing");
-
   const board = { company: company.name, slug: company.slug };
-  const json: unknown = JSON.parse(await getText(adapter.boardUrl(board.slug), http));
+  const json = await getJson(adapter.boardUrl(board.slug), http);
   return saveBoard(db, { company: company.name, source }, adapter.parse(json, board), filters);
 }
 
 /** Fetches every company on the watchlist that has an adapter. One failure doesn't stop the rest. */
-export async function runFetch(db: Db, http: HttpOptions = {}): Promise<FetchStats> {
+export async function runFetch(
+  db: Db,
+  http: HttpOptions = {},
+  adzunaKeys = getAdzunaKeys(),
+): Promise<FetchStats> {
   const { filters } = getSettings(db);
   const queue = db
     .select()
     .from(companies)
     .all()
-    .filter(({ ats }) => !ats || ADAPTERS[ats]);
-  const stats: FetchStats = { total: queue.length, done: 0, new: 0, updated: 0, closed: 0, errors: 0 };
+    .filter(
+      ({ ats, blockedAt }) =>
+        (!ats || canFetch(ats)) && !(blockedAt && Date.now() - blockedAt.getTime() < BLOCKED_FOR_MS),
+    );
+  const stats: FetchStats = {
+    total: queue.length + (adzunaKeys ? 1 : 0),
+    done: 0,
+    new: 0,
+    updated: 0,
+    closed: 0,
+    errors: 0,
+    warnings: [],
+  };
   const runId = startRun(db, stats);
   const saveRun = (values: Partial<typeof runs.$inferInsert>) =>
     db.update(runs).set(values).where(eq(runs.id, runId)).run();
@@ -101,6 +129,7 @@ export async function runFetch(db: Db, http: HttpOptions = {}): Promise<FetchSta
   async function worker() {
     for (let company = queue.shift(); company; company = queue.shift()) {
       let lastError: string | null = null;
+      let blockedAt: Date | null = null;
       try {
         const result = await fetchCompany(db, company, filters, http);
         stats.new += result.new;
@@ -108,10 +137,15 @@ export async function runFetch(db: Db, http: HttpOptions = {}): Promise<FetchSta
         stats.closed += result.closed;
       } catch (error) {
         lastError = describeError(error);
-        stats.errors++;
+        if (error instanceof BotCheckError) {
+          blockedAt = new Date();
+          stats.warnings.push(`${company.name} is blocked: ${lastError}`);
+        } else {
+          stats.errors++;
+        }
       }
       db.update(companies)
-        .set(lastError ? { lastError } : { lastError, lastFetchedAt: new Date() })
+        .set({ lastError, blockedAt, ...(lastError ? {} : { lastFetchedAt: new Date() }) })
         .where(eq(companies.id, company.id))
         .run();
       stats.done++;
@@ -119,8 +153,29 @@ export async function runFetch(db: Db, http: HttpOptions = {}): Promise<FetchSta
     }
   }
 
+  // Last, so its copies of jobs from a company board are recognized right away.
+  async function adzuna(keys: NonNullable<typeof adzunaKeys>) {
+    try {
+      const found = await fetchAdzuna(keys, filters, http);
+      // A search isn't a full list, so a job missing from it isn't closed.
+      const saved = db.transaction((tx) => saveJobs(tx, found, filters), { behavior: "immediate" });
+      stats.new += saved.new;
+      stats.updated += saved.updated;
+    } catch (error) {
+      stats.warnings.push(`Adzuna failed: ${describeError(error)}`);
+      stats.errors++;
+    }
+    stats.done++;
+  }
+
   try {
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    if (adzunaKeys) await adzuna(adzunaKeys);
+    else {
+      stats.warnings.push(
+        "Adzuna was skipped. Add ADZUNA_APP_ID and ADZUNA_APP_KEY to .env.local to use it.",
+      );
+    }
   } catch (error) {
     saveRun({ status: "failed", error: describeError(error), finishedAt: new Date(), stats });
     throw error;
@@ -133,6 +188,18 @@ export async function runFetch(db: Db, http: HttpOptions = {}): Promise<FetchSta
     stats,
   });
   return stats;
+}
+
+/** Warnings of the last finished fetch. */
+export function getFetchWarnings(db: Db): string[] {
+  const run = db
+    .select()
+    .from(runs)
+    .where(and(eq(runs.kind, "fetch"), eq(runs.status, "ok")))
+    .orderBy(desc(runs.id))
+    .limit(1)
+    .get();
+  return (run?.stats as Partial<FetchStats> | undefined)?.warnings ?? [];
 }
 
 /** Progress of the fetch that is running now, whoever started it. */

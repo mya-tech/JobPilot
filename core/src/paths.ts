@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getEnv } from "./env";
 
 /**
  * The repo root, found from this file's location. Never uses process.cwd():
@@ -19,11 +20,7 @@ export function getRepoRoot(): string {
 
 /** Where the database, PDFs and screenshots live. */
 export function getDataDir(): string {
-  const root = getRepoRoot();
-  const envFile = join(root, ".env.local");
-  // Variables that are already set win over the file.
-  if (existsSync(envFile)) process.loadEnvFile(envFile);
-  return resolve(root, process.env.JOBPILOT_DATA_DIR || "storage");
+  return resolve(getRepoRoot(), getEnv("JOBPILOT_DATA_DIR") ?? "storage");
 }
 
 export const getDbPath = () => join(getDataDir(), "jobpilot.db");

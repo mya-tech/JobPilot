@@ -1,4 +1,4 @@
-import { listCompanies } from "@jobpilot/core/companies";
+import { type CompanyStatus, listCompanies } from "@jobpilot/core/companies";
 import { getDb } from "@jobpilot/core/db";
 import { formatDateTime } from "@jobpilot/core/time";
 import type { Metadata } from "next";
@@ -8,17 +8,17 @@ import { Page } from "@/components/page";
 export const metadata: Metadata = { title: "Watchlist" };
 
 // Failing companies first, then the ones that can't be fetched yet.
-const ORDER = { error: 0, "adapter pending": 1, "not fetched yet": 2, ok: 3 };
+const ORDER = { error: 0, blocked: 1, "adapter pending": 2, "not fetched yet": 3, ok: 4 };
 
 export default function CompaniesPage() {
   const companies = listCompanies(getDb()).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
-  const pending = companies.filter((company) => company.status === "adapter pending").length;
+  const count = (status: CompanyStatus) => companies.filter((company) => company.status === status).length;
 
   return (
     <Page
       wide
       title="Watchlist"
-      description={`${companies.length} companies. ${pending} use a job site JobPilot can't read yet.`}
+      description={`${companies.length} companies. ${count("adapter pending")} use a job site JobPilot can't read yet, and ${count("blocked")} ask for a CAPTCHA.`}
     >
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full text-left text-sm">
@@ -57,6 +57,9 @@ export default function CompaniesPage() {
                   <Badge>{company.status}</Badge>
                   {company.status === "error" && (
                     <p className="mt-1 text-destructive">{company.lastError}</p>
+                  )}
+                  {company.status === "blocked" && (
+                    <p className="mt-1 text-muted-foreground">Check its site yourself, and add jobs by link.</p>
                   )}
                 </td>
               </tr>

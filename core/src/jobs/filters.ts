@@ -33,15 +33,23 @@ function locationMatches(location: string, remote: boolean, wanted: string) {
   return location === region || (isRemote && isIn(location, region));
 }
 
-export function matchesFilters(
-  job: Pick<NormalizedJob, "title" | "location" | "remote">,
-  filters: Settings["filters"],
-): boolean {
-  const title = normalizeTitle(job.title);
-  const locations = (job.location ?? "").split(";").map(normalizeText);
+type Filters = Settings["filters"];
+
+/** Excluded keywords only ever look at the title, never at the description. */
+export function matchesTitle(text: string, filters: Filters): boolean {
+  const title = normalizeTitle(text);
   return (
     filters.titles.some((keyword) => titleMatches(title, keyword)) &&
-    !filters.excludeKeywords.some((keyword) => hasPhrase(title, normalizeTitle(keyword))) &&
-    filters.locations.some((wanted) => locations.some((l) => locationMatches(l, job.remote, wanted)))
+    !filters.excludeKeywords.some((keyword) => hasPhrase(title, normalizeTitle(keyword)))
   );
 }
+
+export function matchesLocation(text: string, remote: boolean, filters: Filters): boolean {
+  const locations = text.split(";").map(normalizeText);
+  return filters.locations.some((wanted) => locations.some((l) => locationMatches(l, remote, wanted)));
+}
+
+export const matchesFilters = (
+  job: Pick<NormalizedJob, "title" | "location" | "remote">,
+  filters: Filters,
+): boolean => matchesTitle(job.title, filters) && matchesLocation(job.location ?? "", job.remote, filters);

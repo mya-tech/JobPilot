@@ -8,24 +8,56 @@ export interface HttpOptions {
   retryDelayMs?: number;
 }
 
-/** GET with a timeout and one retry. A 404 or 403 won't fix itself, so it isn't retried. */
+export class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** The site asks for a CAPTCHA. JobPilot never tries to get past one. */
+export class BotCheckError extends Error {}
+
+/**
+ * GET, or POST when there is a body, with a timeout and one retry. A 404 or 403
+ * won't fix itself, so it isn't retried.
+ */
 export async function getText(
   url: string,
   { fetchFn = fetch, retryDelayMs = 2000 }: HttpOptions = {},
+  body?: unknown,
 ): Promise<string> {
+  const { host } = new URL(url);
   for (let attempt = 1; ; attempt++) {
-    let problem: string;
-    let canRetry = true;
+    let failure: Error;
     try {
-      const response = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const response = await fetchFn(url, {
+        method: body ? "POST" : "GET",
+        headers: {
+          accept: "application/json, text/html",
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
       if (response.ok) return await response.text();
-      problem = `HTTP ${response.status}`;
-      canRetry = response.status === 429 || response.status >= 500;
+      if (response.headers.get("cf-mitigated") === "challenge") {
+        throw new BotCheckError(`${host} asks for a CAPTCHA`);
+      }
+      failure = new HttpError(`${host}: HTTP ${response.status}`, response.status);
+      if (response.status !== 429 && response.status < 500) throw failure;
     } catch (error) {
+      if (error instanceof BotCheckError || error instanceof HttpError) throw error;
       const { name, message, cause } = error as Error;
-      problem = name === "TimeoutError" ? "timed out" : cause instanceof Error ? cause.message : message;
+      const problem = name === "TimeoutError" ? "timed out" : cause instanceof Error ? cause.message : message;
+      failure = new Error(`${host}: ${problem}`);
     }
-    if (!canRetry || attempt === 2) throw new Error(`${new URL(url).host}: ${problem}`);
+    if (attempt === 2) throw failure;
     await sleep(retryDelayMs);
   }
 }
+
+export const getJson = async (url: string, http?: HttpOptions, body?: unknown): Promise<unknown> =>
+  JSON.parse(await getText(url, http, body));

@@ -1,0 +1,313 @@
+{
+  "unfiltered": {
+    "total": 923,
+    "jobPostings": [
+      {
+        "title": "Trader",
+        "externalPath": "/job/New-York-NY/Trader_N1",
+        "locationsText": "New York, NY",
+        "postedOn": "Posted Yesterday",
+        "bulletFields": [
+          "N1"
+        ]
+      }
+    ],
+    "facets": [
+      {
+        "facetParameter": "timeType",
+        "values": [
+          {
+            "descriptor": "Full time",
+            "id": "ft",
+            "count": 23
+          }
+        ]
+      },
+      {
+        "facetParameter": "locationMainGroup",
+        "values": [
+          {
+            "facetParameter": "locations",
+            "descriptor": "Locations",
+            "values": [
+              {
+                "descriptor": "Toronto, ON",
+                "id": "loc-toronto",
+                "count": 23
+              },
+              {
+                "descriptor": "New York, NY",
+                "id": "loc-ny",
+                "count": 900
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "pages": [
+    {
+      "total": 23,
+      "jobPostings": [
+        {
+          "title": "Software Developer",
+          "externalPath": "/job/Toronto-ON/Software-Developer_R1-1",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "R1-1"
+          ]
+        },
+        {
+          "title": "Web Developer",
+          "externalPath": "/job/Toronto-ON/Web-Developer_R2",
+          "locationsText": "2\u00a0emplacements",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "R2"
+          ]
+        },
+        {
+          "title": "Senior Software Developer",
+          "externalPath": "/job/Toronto-ON/Senior-Software-Developer_R3",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "R3"
+          ]
+        },
+        {
+          "locationsText": "Toronto, ON"
+        },
+        {
+          "title": "Branch Advisor 0",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B0",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B0"
+          ]
+        },
+        {
+          "title": "Branch Advisor 1",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B1",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B1"
+          ]
+        },
+        {
+          "title": "Branch Advisor 2",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B2",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B2"
+          ]
+        },
+        {
+          "title": "Branch Advisor 3",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B3",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B3"
+          ]
+        },
+        {
+          "title": "Branch Advisor 4",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B4",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B4"
+          ]
+        },
+        {
+          "title": "Branch Advisor 5",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B5",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B5"
+          ]
+        },
+        {
+          "title": "Branch Advisor 6",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B6",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B6"
+          ]
+        },
+        {
+          "title": "Branch Advisor 7",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B7",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B7"
+          ]
+        },
+        {
+          "title": "Branch Advisor 8",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B8",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B8"
+          ]
+        },
+        {
+          "title": "Branch Advisor 9",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B9",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B9"
+          ]
+        },
+        {
+          "title": "Branch Advisor 10",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B10",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B10"
+          ]
+        },
+        {
+          "title": "Branch Advisor 11",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B11",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B11"
+          ]
+        },
+        {
+          "title": "Branch Advisor 12",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B12",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B12"
+          ]
+        },
+        {
+          "title": "Branch Advisor 13",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B13",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B13"
+          ]
+        },
+        {
+          "title": "Branch Advisor 14",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B14",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B14"
+          ]
+        },
+        {
+          "title": "Branch Advisor 15",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B15",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B15"
+          ]
+        }
+      ],
+      "facets": [
+        {
+          "facetParameter": "timeType",
+          "values": [
+            {
+              "descriptor": "Full time",
+              "id": "ft",
+              "count": 23
+            }
+          ]
+        },
+        {
+          "facetParameter": "locationMainGroup",
+          "values": [
+            {
+              "facetParameter": "locations",
+              "descriptor": "Locations",
+              "values": [
+                {
+                  "descriptor": "Toronto, ON",
+                  "id": "loc-toronto",
+                  "count": 23
+                },
+                {
+                  "descriptor": "New York, NY",
+                  "id": "loc-ny",
+                  "count": 900
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "total": 0,
+      "jobPostings": [
+        {
+          "title": "Java Developer",
+          "externalPath": "/job/Toronto-ON/Java-Developer_R4",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "R4"
+          ]
+        },
+        {
+          "title": "Software Developer",
+          "externalPath": "/job/Toronto-ON/Software-Developer_R1-1",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "R1-1"
+          ]
+        },
+        {
+          "title": "Branch Advisor 16",
+          "externalPath": "/job/Toronto-ON/Branch-Advisor_B16",
+          "locationsText": "Toronto, ON",
+          "postedOn": "Posted Yesterday",
+          "bulletFields": [
+            "B16"
+          ]
+        }
+      ],
+      "facets": []
+    }
+  ],
+  "detail": {
+    "jobPostingInfo": {
+      "id": "x",
+      "title": "Software Developer",
+      "jobDescription": "<p>You will work with the team. 2+ years of experience.</p>",
+      "location": "Toronto, ON",
+      "additionalLocations": [
+        "Montréal, QC"
+      ],
+      "postedOn": "Posted Yesterday",
+      "startDate": "2026-12-18",
+      "jobReqId": "R1",
+      "remoteType": "Hybrid",
+      "externalUrl": "https://bank.wd3.myworkdayjobs.com/Careers/job/Toronto-ON/Software-Developer_R1-1"
+    },
+    "similarJobs": []
+  }
+}

@@ -57,10 +57,15 @@ The Profile page shows all of it, with a list of gaps. In code, anything written
 
 ### Jobs and watchlist
 
-"Fetch now" on the Jobs page reads the public job boards of every company on the watchlist that uses Greenhouse, Lever or Ashby, and saves the jobs that match the filters in Settings.
+"Fetch now" on the Jobs page reads the public job boards of every company on the watchlist that uses Greenhouse, Lever, Ashby or Workday, searches Adzuna, and saves the jobs that match the filters in Settings.
 
 - **Watchlist:** `data/companies.json` fills the database the first time. After that the database is what counts, so editing the file has no effect. The job site is detected from the careers URL. Companies on another site show as "adapter pending".
+- **Workday:** only jobs in your locations are listed, and descriptions are only loaded for jobs that match.
+- **CAPTCHA:** a company whose site asks for one is marked "blocked" and left alone for a day. JobPilot never tries to get past it.
+- **Adzuna:** searches all of Canada's job ads for your titles and locations, with at most 24 requests per fetch. It needs two free keys in `.env.local`, see `.env.example`, and is skipped without them. Adzuna jobs don't close by themselves.
 - **Updates:** a job seen before is updated and keeps its first-seen date. A job that leaves its board is marked closed, never deleted.
-- **Duplicates:** the same job found through two sources is listed once.
+- **Duplicates:** the same job found through two sources is listed once. The company's own board comes first, because it has the real apply link.
 - **Filters:** they apply when a job is first saved. Years of experience are stored, not filtered on.
 - **Errors:** one company failing doesn't stop the others. Its error is shown on the watchlist.
+- **Add a job by link:** links to Greenhouse, Lever, Ashby and Workday are read automatically. Any other site is saved as a link without being opened, and you fill in the details.
+- **Mark as applied:** on a job's page, for applications made outside JobPilot. It blocks a second application to the same job, including through a copy from another source.

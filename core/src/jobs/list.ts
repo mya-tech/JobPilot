@@ -1,11 +1,12 @@
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { type JOB_STATUSES, jobs } from "../db/schema";
+import { applications, type JOB_STATUSES, jobs, SENT_STATUSES } from "../db/schema";
 import { normalizeText } from "../text";
 
 export interface JobFilters {
   search?: string;
-  status?: (typeof JOB_STATUSES)[number];
+  /** "applied" means any application that was sent. The others leave those jobs out. */
+  status?: (typeof JOB_STATUSES)[number] | "applied";
   remote?: boolean;
   closed?: boolean;
 }
@@ -20,6 +21,7 @@ const listColumns = {
   firstSeenAt: jobs.firstSeenAt,
   status: jobs.status,
   closedAt: jobs.closedAt,
+  applicationStatus: applications.status,
 };
 
 /** Newest first. Duplicates are left out, because their original is in the list. */
@@ -27,11 +29,16 @@ export function listJobs(db: Db, { search = "", status, remote, closed = false }
   const rows = db
     .select(listColumns)
     .from(jobs)
+    .leftJoin(
+      applications,
+      and(eq(applications.jobId, jobs.id), inArray(applications.status, [...SENT_STATUSES])),
+    )
     .where(
       and(
         isNull(jobs.duplicateOfId),
         closed ? isNotNull(jobs.closedAt) : isNull(jobs.closedAt),
-        status && eq(jobs.status, status),
+        status === "applied" ? isNotNull(applications.id) : undefined,
+        status && status !== "applied" ? and(eq(jobs.status, status), isNull(applications.id)) : undefined,
         remote === undefined ? undefined : eq(jobs.remote, remote),
       ),
     )

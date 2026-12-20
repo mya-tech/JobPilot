@@ -15,6 +15,13 @@
       "when": 1797741559337,
       "tag": "0001_job_closing_and_years",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797743554051,
+      "tag": "0002_company_blocked",
+      "breakpoints": true
     }
   ]
 }

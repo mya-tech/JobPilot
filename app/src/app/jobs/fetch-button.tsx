@@ -42,6 +42,7 @@ export function FetchButton({ initial }: { initial: Progress }) {
       } else {
         const summary = `${result.new} new, ${result.updated} updated, ${result.closed} closed, ${result.errors} ${result.errors === 1 ? "error" : "errors"}`;
         if (result.errors > 0) toast.warning(summary, { description: "See the watchlist for details." });
+        else if (result.warnings.length > 0) toast.success(summary, { description: result.warnings.at(-1) });
         else toast.success(summary);
       }
     } catch {

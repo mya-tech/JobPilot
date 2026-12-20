@@ -18,6 +18,7 @@ describe("title filter", () => {
     "Java Developer",
     "Ingénieur(e) logiciel",
     "Développeur web",
+    "Développeur ou développeuse IA",
   ])("keeps %s", (title) => expect(matches(title)).toBe(true));
 
   it.each([
@@ -25,11 +26,24 @@ describe("title filter", () => {
     "Mechanical Engineer",
     "Web3 Developer Advocate",
     "Développeur des affaires",
-    "Senior Staff Software Engineer",
+    "Senior Software Engineer",
+    "Sr. Software Engineer",
+    "Staff Software Engineer",
+    "Software Engineer, Tech Lead",
     "Principal Software Engineer",
     "Director, Software Engineering",
     "Software Engineering Manager",
   ])("rejects %s", (title) => expect(matches(title)).toBe(false));
+});
+
+it("only looks for excluded keywords in the title, not in the description", () => {
+  const job = {
+    title: "Software Developer",
+    location: "Toronto",
+    remote: false,
+    descriptionText: "You report to a senior manager and work with the lead, staff and principal engineers.",
+  };
+  expect(matchesFilters(job, DEFAULT_SETTINGS.filters)).toBe(true);
 });
 
 describe("location filter", () => {
@@ -88,12 +102,19 @@ describe("isSameJob", () => {
     expect(
       isSameJob(job("Software Developer, Payments"), job("Software Developer - Payments", "Toronto, Ontario, Canada")),
     ).toBe(true);
+    expect(
+      isSameJob(
+        job("Software Developer", "Kitchener, Toronto, Winnipeg, Canada Remote"),
+        job("Software Developer", "Toronto, Ontario, Canada"),
+      ),
+    ).toBe(true);
     expect(isSameJob(job("Web Developer", "Remote - Canada"), job("Web Developer", "Canada"))).toBe(true);
   });
 
   it.each([
     ["another level", job("Senior Software Engineer, Cloud Data Platform Team")],
     ["another team", job("Software Engineer, Payments")],
+    ["the same province only", job("Software Engineer, Cloud Data Platform Team", "Ottawa, ON")],
     ["another city", job("Software Engineer, Cloud Data Platform Team", "Montréal, QC")],
   ])("doesn't match %s", (_name, other) => {
     expect(isSameJob(job("Software Engineer, Cloud Data Platform Team"), other)).toBe(false);

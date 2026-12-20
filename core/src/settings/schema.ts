@@ -107,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
       "développeur web",
       "ingénieur logiciel",
       "ingénieur IA",
+      "développeur IA",
       "programmeur",
     ],
     locations: [
@@ -121,7 +122,7 @@ export const DEFAULT_SETTINGS: Settings = {
       "Québec City",
       "Remote Canada",
     ],
-    excludeKeywords: ["senior staff", "principal", "director", "manager"],
+    excludeKeywords: ["senior", "sr", "staff", "lead", "principal", "manager", "director"],
     skipAboveYearsEnabled: false,
     skipAboveYears: 5,
   },

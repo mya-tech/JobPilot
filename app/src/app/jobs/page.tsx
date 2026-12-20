@@ -1,20 +1,22 @@
 import { listCompanies } from "@jobpilot/core/companies";
 import { getDb } from "@jobpilot/core/db";
 import { JOB_STATUSES } from "@jobpilot/core/db/schema";
-import { getFetchProgress } from "@jobpilot/core/fetch";
+import { getFetchProgress, getFetchWarnings } from "@jobpilot/core/fetch";
 import { listJobs } from "@jobpilot/core/jobs";
 import { formatAge, formatDate } from "@jobpilot/core/time";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge } from "@/components/badge";
+import { JobBadges } from "@/components/badge";
 import { EmptyState, Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AddJob } from "./add-job";
 import { FetchButton } from "./fetch-button";
 
 export const metadata: Metadata = { title: "Jobs" };
 
 const PAGE_SIZE = 50;
+const STATUSES = [...JOB_STATUSES, "applied"] as const;
 const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-sm";
 
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
@@ -25,7 +27,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const db = getDb();
   const jobs = listJobs(db, {
     search: query.q,
-    status: JOB_STATUSES.find((status) => status === query.status),
+    status: STATUSES.find((status) => status === query.status),
     remote: query.remote === "yes" ? true : query.remote === "no" ? false : undefined,
     closed: query.open === "no",
   });
@@ -35,6 +37,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
 
   const companies = listCompanies(db);
   const failing = companies.filter((company) => company.status === "error").length;
+  const warnings = getFetchWarnings(db);
   const filtered = Object.values(query).some(Boolean);
 
   return (
@@ -44,7 +47,22 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       description="Jobs that match your filters, newest first."
       actions={<FetchButton initial={getFetchProgress(db)} />}
     >
-      <form className="flex flex-wrap items-center gap-2" role="search">
+      <AddJob />
+
+      {warnings.length > 0 && (
+        <details className="mt-3 rounded-xl border px-4 py-3 text-sm">
+          <summary className="cursor-pointer">
+            {warnings.length} {warnings.length === 1 ? "warning" : "warnings"} from the last fetch
+          </summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <form className="mt-6 flex flex-wrap items-center gap-2" role="search">
         <Input
           type="search"
           name="q"
@@ -55,7 +73,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         />
         <select name="status" defaultValue={query.status} aria-label="Status" className={selectClass}>
           <option value="">Any status</option>
-          {JOB_STATUSES.map((status) => (
+          {STATUSES.map((status) => (
             <option key={status} value={status}>
               {status[0]?.toUpperCase() + status.slice(1)}
             </option>
@@ -125,7 +143,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
                   </td>
                   <td className="whitespace-nowrap">{formatAge(job.postedAt ?? job.firstSeenAt)}</td>
                   <td>
-                    <Badge>{job.closedAt ? "closed" : job.status}</Badge>
+                    <JobBadges job={job} />
                   </td>
                 </tr>
               ))}
