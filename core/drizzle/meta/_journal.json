@@ -22,6 +22,13 @@
       "when": 1797743554051,
       "tag": "0002_company_blocked",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797746053227,
+      "tag": "0003_fit_scoring",
+      "breakpoints": true
     }
   ]
 }

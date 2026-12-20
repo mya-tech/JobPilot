@@ -1,10 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { applicationEvents, applications, jobs, SENT_STATUSES } from "../db/schema";
+import { type ACTORS, applicationEvents, applications, changeLog, jobs, SENT_STATUSES } from "../db/schema";
 import { toDateInput } from "../time";
 
 export class AlreadyAppliedError extends Error {}
+export class NothingToUndoError extends Error {}
 
 export const markAppliedSchema = z.strictObject({
   /** A day in Toronto, as YYYY-MM-DD. */
@@ -57,6 +58,34 @@ export function markApplied(db: Db, jobId: number, input: unknown): void {
       tx.insert(applicationEvents)
         .values({ applicationId: id, status: "applied", note: note || null, createdAt: submittedAt })
         .run();
+    },
+    { behavior: "immediate" },
+  );
+}
+
+/**
+ * Fixes a misclick on "Mark as applied". Only for applications I recorded myself:
+ * one that JobPilot sent really is with the employer. The change log keeps a copy.
+ */
+export function undoApplied(db: Db, jobId: number, actor: (typeof ACTORS)[number]): void {
+  db.transaction(
+    (tx) => {
+      const application = tx
+        .select()
+        .from(applications)
+        .where(
+          and(eq(applications.jobId, jobId), eq(applications.mode, "manual"), eq(applications.status, "applied")),
+        )
+        .get();
+      if (!application) throw new NothingToUndoError("There is no manual application to undo");
+      const events = tx
+        .select()
+        .from(applicationEvents)
+        .where(eq(applicationEvents.applicationId, application.id))
+        .all();
+      tx.insert(changeLog).values({ actor, action: "undo_applied", before: { application, events } }).run();
+      // Its events are deleted with it.
+      tx.delete(applications).where(eq(applications.id, application.id)).run();
     },
     { behavior: "immediate" },
   );

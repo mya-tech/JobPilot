@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { companies, runs } from "../db/schema";
+import { startRun } from "../runs";
 import { getCompanyJobs, type SaveResult, saveBoard, saveJobs } from "../jobs/save";
 import type { Settings } from "../settings/schema";
 import { getSettings } from "../settings/store";
@@ -12,8 +13,6 @@ import { BotCheckError, getJson, getText, type HttpOptions } from "../sources/ht
 import { fetchWorkday } from "../sources/workday";
 
 const CONCURRENCY = 3;
-/** A run older than this was interrupted, e.g. the laptop went to sleep. */
-const STALE_AFTER_MS = 15 * 60_000;
 /** A site that showed a CAPTCHA is left alone for a day. */
 const BLOCKED_FOR_MS = 24 * 60 * 60_000;
 
@@ -28,8 +27,6 @@ export interface FetchStats extends SaveResult {
   warnings: string[];
 }
 
-export class FetchAlreadyRunningError extends Error {}
-
 type Company = typeof companies.$inferSelect;
 
 const describeError = (error: unknown) => {
@@ -39,34 +36,6 @@ const describeError = (error: unknown) => {
   }
   return error instanceof Error ? error.message : String(error);
 };
-
-/** Takes the write lock, so two processes can't both start a fetch. */
-function startRun(db: Db, stats: FetchStats): number {
-  return db.transaction(
-    (tx) => {
-      const running = tx
-        .select()
-        .from(runs)
-        .where(and(eq(runs.kind, "fetch"), eq(runs.status, "running")))
-        .all();
-      for (const run of running) {
-        if (Date.now() - run.startedAt.getTime() < STALE_AFTER_MS) {
-          throw new FetchAlreadyRunningError("A fetch is already running");
-        }
-        tx.update(runs)
-          .set({ status: "failed", error: "Interrupted", finishedAt: new Date() })
-          .where(eq(runs.id, run.id))
-          .run();
-      }
-      return tx
-        .insert(runs)
-        .values({ kind: "fetch", startedAt: new Date(), status: "running", stats })
-        .returning({ id: runs.id })
-        .get().id;
-    },
-    { behavior: "immediate" },
-  );
-}
 
 /** Looks for a known job board on the careers page. Saves the answer, so it happens once. */
 async function findAts(db: Db, company: Company, http: HttpOptions): Promise<Company> {
@@ -126,7 +95,7 @@ export async function runFetch(
     adzunaCalls: 0,
     warnings: [],
   };
-  const runId = startRun(db, stats);
+  const runId = startRun(db, "fetch", stats);
   const saveRun = (values: Partial<typeof runs.$inferInsert>) =>
     db.update(runs).set(values).where(eq(runs.id, runId)).run();
 
@@ -222,12 +191,4 @@ export function getFetchWarnings(db: Db): string[] {
     .limit(1)
     .get();
   return (run?.stats as Partial<FetchStats> | undefined)?.warnings ?? [];
-}
-
-/** Progress of the fetch that is running now, whoever started it. */
-export function getFetchProgress(db: Db): { done: number; total: number } | null {
-  const run = db.select().from(runs).where(eq(runs.kind, "fetch")).orderBy(desc(runs.id)).limit(1).get();
-  if (run?.status !== "running" || Date.now() - run.startedAt.getTime() > STALE_AFTER_MS) return null;
-  const { done, total } = run.stats as FetchStats;
-  return { done, total };
 }

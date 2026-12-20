@@ -17,7 +17,8 @@ import leverJson from "../sources/fixtures/lever.json";
 import { greenhouse } from "../sources/greenhouse";
 import type { AdzunaKeys } from "../sources/adzuna";
 import adzunaJson from "../sources/fixtures/adzuna.json";
-import { countAdzunaCalls, FetchAlreadyRunningError, getFetchProgress, getFetchWarnings, runFetch } from "./run";
+import { getRunProgress, RunAlreadyRunningError } from "../runs";
+import { countAdzunaCalls, getFetchWarnings, runFetch } from "./run";
 
 const GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/green/jobs?content=true";
 const LEVER = "https://api.lever.co/v0/postings/lev?mode=json";
@@ -104,7 +105,7 @@ describe("runFetch", () => {
     ]);
     expect(db.select().from(runs).all()).toMatchObject([{ kind: "fetch", status: "ok", stats }]);
     expect(getFetchWarnings(db)).toEqual([NO_ADZUNA]);
-    expect(getFetchProgress(db)).toBeNull();
+    expect(getRunProgress(db, "fetch")).toBeNull();
     expect(company("Green").status).toBe("ok");
     expect(company("Bank").status).toBe("adapter pending");
   });
@@ -194,8 +195,8 @@ describe("runFetch", () => {
 
   it("refuses to start twice, but recovers from an interrupted run", async () => {
     const first = fetchAll();
-    expect(getFetchProgress(db)).toEqual({ done: 0, total: 3 });
-    await expect(fetchAll()).rejects.toThrow(FetchAlreadyRunningError);
+    expect(getRunProgress(db, "fetch")).toEqual({ done: 0, total: 3 });
+    await expect(fetchAll()).rejects.toThrow(RunAlreadyRunningError);
     await first;
 
     db.insert(runs)

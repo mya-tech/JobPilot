@@ -39,7 +39,9 @@ export function linkDuplicate(tx: Tx, id: number) {
   const [main, copy] = rank(job.source) > rank(other.source) ? [job, other] : [other, job];
   tx.update(jobs).set({ duplicateOfId: main.id }).where(eq(jobs.duplicateOfId, copy.id)).run();
   tx.update(jobs).set({ duplicateOfId: main.id }).where(eq(jobs.id, copy.id)).run();
-  if (main.status === "new" && copy.status !== "new") {
+  // Only my own choices move. The filters decide about the main job separately.
+  const isMine = (status: string) => status === "shortlisted" || status === "skipped";
+  if (!isMine(main.status) && isMine(copy.status)) {
     tx.update(jobs).set({ status: copy.status }).where(eq(jobs.id, main.id)).run();
   }
   if (!tx.select().from(applications).where(eq(applications.jobId, main.id)).get()) {

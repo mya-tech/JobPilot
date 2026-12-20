@@ -15,6 +15,12 @@
     "./knowledge/full": "./src/knowledge/load.ts",
     "./knowledge/gaps": "./src/knowledge/gaps.ts",
     "./knowledge/schema": "./src/knowledge/schema.ts",
+    "./jobs/review": "./src/jobs/review.ts",
+    "./today": "./src/jobs/today.ts",
+    "./runs": "./src/runs.ts",
+    "./scoring": "./src/scoring/run.ts",
+    "./scoring/fit": "./src/scoring/fit.ts",
+    "./scoring/priority": "./src/scoring/priority.ts",
     "./settings": "./src/settings/store.ts",
     "./settings/schema": "./src/settings/schema.ts",
     "./time": "./src/time.ts"
@@ -27,6 +33,7 @@
     "db:reset": "tsx src/db/reset.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "entities": "^9.0.0",

@@ -8,9 +8,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JobBadges } from "@/components/badge";
 import { Page } from "@/components/page";
+import { ReviewButtons } from "@/components/review-buttons";
 import { Button } from "@/components/ui/button";
 import { EditJob } from "./edit-job";
+import { Fit } from "./fit";
 import { MarkApplied } from "./mark-applied";
+import { UndoApplied } from "./undo-applied";
 
 function findJob(id: string) {
   const job = /^\d+$/.test(id) ? getJob(getDb(), Number(id)) : undefined;
@@ -55,7 +58,14 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
     >
       <div className="space-y-5">
         <section className="rounded-xl border p-5">
-          <JobBadges job={{ ...job, applicationStatus: application?.status ?? null }} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <JobBadges job={{ ...job, applicationStatus: application?.status ?? null }} />
+            {!application && !job.duplicateOfId && (
+              <div className="flex flex-wrap gap-2">
+                <ReviewButtons jobId={job.id} status={job.status} title={job.title} />
+              </div>
+            )}
+          </div>
           <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
             {details.map(([label, value]) => (
               <div key={label} className="contents">
@@ -91,6 +101,8 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           )}
         </section>
 
+        {job.fitScore !== null && job.fitDetails && <Fit score={job.fitScore} details={job.fitDetails} />}
+
         {!job.duplicateOfId && (
           <section className="rounded-xl border p-5">
             <h2 className="mb-3 text-base font-semibold">Application</h2>
@@ -103,6 +115,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                 {application.note && (
                   <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{application.note}</p>
                 )}
+                {application.mode === "manual" && application.status === "applied" && <UndoApplied jobId={job.id} />}
               </div>
             ) : (
               <MarkApplied jobId={job.id} today={toDateInput(new Date())} />

@@ -107,7 +107,12 @@ export async function addJobByUrl(db: Db, input: string, http?: HttpOptions): Pr
       ),
     )
     .get();
-  if (saved) return { id: saved.id, result: "already saved" };
+  if (saved) {
+    // I want this one, so the filters no longer apply to it.
+    db.update(jobs).set({ addedByMe: true }).where(eq(jobs.id, saved.id)).run();
+    db.update(jobs).set({ status: "new" }).where(and(eq(jobs.id, saved.id), eq(jobs.status, "filtered"))).run();
+    return { id: saved.id, result: "already saved" };
+  }
 
   let job: NormalizedJob | undefined;
   let problem: string | undefined;
@@ -137,9 +142,10 @@ export async function addJobByUrl(db: Db, input: string, http?: HttpOptions): Pr
     (tx) => {
       saveJobs(tx, [job], null);
       return tx
-        .select({ id: jobs.id })
-        .from(jobs)
+        .update(jobs)
+        .set({ addedByMe: true })
         .where(and(eq(jobs.source, source), eq(jobs.externalId, externalId)))
+        .returning({ id: jobs.id })
         .get();
     },
     { behavior: "immediate" },

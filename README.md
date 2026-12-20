@@ -65,7 +65,20 @@ The Profile page shows all of it, with a list of gaps. In code, anything written
 - **Adzuna:** searches all of Canada's job ads for your titles and locations, with as few calls as possible: all titles in one search, and one search for the whole Toronto area. Settings has the maximum per fetch (5 by default) and an off switch, and the Jobs page shows how many calls were used in total. It needs two free keys in `.env.local`, see `.env.example`, and is skipped without them. Adzuna jobs don't close by themselves.
 - **Updates:** a job seen before is updated and keeps its first-seen date. A job that leaves its board is marked closed, never deleted.
 - **Duplicates:** the same job found through two sources is listed once. The company's own board comes first, because it has the real apply link.
-- **Filters:** they apply when a job is first saved. Years of experience are stored, not filtered on.
+- **Filters:** they apply when a job is first saved. After changing them, "Re-apply filters" shows what would change, then marks the other jobs as "skipped (filter)". Nothing is deleted: loosen the filters and click it again to get jobs back. Jobs with an application, jobs you shortlisted or skipped, and jobs you added yourself are never touched. The experience limit, if turned on, only applies here.
 - **Errors:** one company failing doesn't stop the others. Its error is shown on the watchlist.
 - **Add a job by link:** links to Greenhouse, Lever, Ashby and Workday are read automatically. Any other site is saved as a link without being opened, and you fill in the details.
-- **Mark as applied:** on a job's page, for applications made outside JobPilot. It blocks a second application to the same job, including through a copy from another source.
+- **Mark as applied:** on a job's page, for applications made outside JobPilot. It blocks a second application to the same job, including through a copy from another source. "Undo applied" fixes a misclick. The change log keeps what was removed.
+
+### Scoring and the Today page
+
+"Score jobs" gives each open, unscored job a fit score from 0 to 100, with reasons and gaps. It needs `ANTHROPIC_API_KEY` in `.env.local` and uses Claude Haiku 5.5.
+
+- **Cost:** the estimate is shown before each run, and the real cost is saved with the run. Scoring stops at the monthly budget in Settings ($5 by default). If prices change, update `core/src/scoring/cost.ts`.
+- **What is sent:** the usable profile without name, email, phone or links, and the posting without its benefits and legal text. The posting is treated as data, never as instructions.
+- **Free check first:** a posting that mentions none of my skills gets a 10 without using the AI. Short excerpts and entry-level postings always go to the AI.
+- **Scored once:** again only if the description changes. Changing the profile doesn't re-score anything.
+- **Internships:** at most 25, unless recent graduates can apply. The Jobs page can show or hide them.
+- **Priority:** fit × freshness weight × watchlist boost, worked out each time it's shown. A job's age counts from its posted date, or from when it was first seen if that's unknown.
+
+The Today page shows the ten unreviewed jobs with the highest priority.

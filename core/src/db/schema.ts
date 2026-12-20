@@ -8,10 +8,12 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { FitDetails } from "../scoring/fit";
 
 export const ATS = ["greenhouse", "lever", "ashby", "workday", "other"] as const;
 export const JOB_SOURCES = ["greenhouse", "lever", "ashby", "workday", "adzuna", "manual"] as const;
-export const JOB_STATUSES = ["new", "shortlisted", "skipped"] as const;
+/** "skipped" is my own choice. "filtered" is set and undone by "Re-apply filters". */
+export const JOB_STATUSES = ["new", "shortlisted", "skipped", "filtered"] as const;
 export const APPLICATION_STATUSES = [
   "prepared",
   "dry_run",
@@ -24,7 +26,7 @@ export const APPLICATION_STATUSES = [
 ] as const;
 /** The employer has it. These block a second application to the same job. */
 export const SENT_STATUSES = ["submitted", "applied", "interview", "offer", "rejected"] as const;
-export const RUN_KINDS = ["fetch", "pipeline", "digest"] as const;
+export const RUN_KINDS = ["fetch", "score", "pipeline", "digest"] as const;
 export const ACTORS = ["ui", "worker", "mcp"] as const;
 
 /** A moment in time, stored as UTC milliseconds. Use core/time to display it. */
@@ -91,7 +93,11 @@ export const jobs = sqliteTable(
     yearsRequired: integer("years_required"),
     status: text("status", { enum: JOB_STATUSES }).notNull().default("new"),
     fitScore: integer("fit_score"),
-    fitDetails: text("fit_details", { mode: "json" }).$type<unknown>(),
+    fitDetails: text("fit_details", { mode: "json" }).$type<FitDetails>(),
+    /** Hash of the description the score is based on. A different one means score again. */
+    scoredHash: text("scored_hash"),
+    /** Jobs I add by link are kept whatever the filters say. */
+    addedByMe: integer("added_by_me", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [
     uniqueIndex("jobs_source_external_id").on(t.source, t.externalId),

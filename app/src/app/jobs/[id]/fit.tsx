@@ -1,0 +1,39 @@
+import type { FitDetails } from "@jobpilot/core/scoring/fit";
+import { Badge } from "@/components/badge";
+
+function List({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <h3 className="font-medium">{title}</h3>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function Fit({ score, details }: { score: number; details: FitDetails }) {
+  return (
+    <section className="rounded-xl border p-5">
+      <h2 className="text-base font-semibold">Fit: {score}/100</h2>
+      <div className="mt-3 space-y-4 text-sm">
+        {details.method === "ai" && (
+          <div className="flex flex-wrap gap-1">
+            <Badge>{details.roleLevel === "intern" ? "internship" : details.roleLevel}</Badge>
+            {details.yearsRequired !== null && <Badge>{details.yearsRequired}+ years</Badge>}
+            {details.isBilingual && <Badge>English and French</Badge>}
+          </div>
+        )}
+        <List title="Why it fits" items={details.reasons} />
+        <List title="Gaps" items={details.gaps} />
+        {details.method === "ai" && <List title="Required, and missing from your profile" items={details.mustHaveMissing} />}
+        {details.method === "precheck" && (
+          <p className="text-muted-foreground">Scored by the free keyword check, without AI.</p>
+        )}
+      </div>
+    </section>
+  );
+}

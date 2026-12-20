@@ -17,6 +17,8 @@ const sections = {
   }),
   scoring: z.object({
     minFitScore: score,
+    /** US dollars per calendar month in Toronto. Scoring stops when it's reached. */
+    monthlyBudget: number().min(0).max(1000),
   }),
   /** Each limit is the maximum age, in hours, of a job in that tier. */
   freshness: z.object({
@@ -132,7 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
     skipAboveYearsEnabled: false,
     skipAboveYears: 5,
   },
-  scoring: { minFitScore: 60 },
+  scoring: { minFitScore: 60, monthlyBudget: 5 },
   freshness: {
     priorityMaxHours: 24,
     importantMaxHours: 48,

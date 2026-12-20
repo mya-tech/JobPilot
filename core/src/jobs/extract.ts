@@ -33,3 +33,6 @@ export function detectLanguage(text: string): "en" | "fr" {
   const english = count(/\b(?:the|and|you|we|of|to|our|with|for|is)\b/gi);
   return french > english ? "fr" : "en";
 }
+
+export const isInternshipTitle = (title: string) =>
+  /\b(interns?|internship|co-?op|stagiaire)\b|^stage\b/i.test(title);

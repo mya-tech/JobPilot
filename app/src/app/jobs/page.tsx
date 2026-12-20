@@ -1,17 +1,20 @@
 import { listCompanies } from "@jobpilot/core/companies";
 import { getDb } from "@jobpilot/core/db";
 import { JOB_STATUSES } from "@jobpilot/core/db/schema";
-import { countAdzunaCalls, getFetchProgress, getFetchWarnings } from "@jobpilot/core/fetch";
+import { countAdzunaCalls, getFetchWarnings } from "@jobpilot/core/fetch";
 import { listJobs } from "@jobpilot/core/jobs";
+import { getRunProgress } from "@jobpilot/core/runs";
 import { formatAge, formatDate } from "@jobpilot/core/time";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { JobBadges } from "@/components/badge";
+import { getStatusLabel, JobBadges, TierBadge } from "@/components/badge";
 import { EmptyState, Page } from "@/components/page";
+import { ScoreButton } from "@/components/score-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AddJob } from "./add-job";
 import { FetchButton } from "./fetch-button";
+import { ReapplyFilters } from "./reapply-filters";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -22,7 +25,14 @@ const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const params = await searchParams;
   const get = (key: string) => (typeof params[key] === "string" ? params[key] : "");
-  const query = { q: get("q"), status: get("status"), remote: get("remote"), open: get("open") };
+  const query = {
+    q: get("q"),
+    status: get("status"),
+    remote: get("remote"),
+    type: get("type"),
+    open: get("open"),
+    sort: get("sort"),
+  };
 
   const db = getDb();
   const jobs = listJobs(db, {
@@ -30,6 +40,8 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     status: STATUSES.find((status) => status === query.status),
     remote: query.remote === "yes" ? true : query.remote === "no" ? false : undefined,
     closed: query.open === "no",
+    internship: query.type === "internship" ? true : query.type === "job" ? false : undefined,
+    sort: query.sort === "priority" ? "priority" : "newest",
   });
   const pages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(get("page"))) || 1));
@@ -45,8 +57,14 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     <Page
       wide
       title="Jobs"
-      description="Jobs that match your filters, newest first."
-      actions={<FetchButton initial={getFetchProgress(db)} />}
+      description="Jobs that match your filters."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <ReapplyFilters />
+          <ScoreButton initial={getRunProgress(db, "score")} />
+          <FetchButton initial={getRunProgress(db, "fetch")} />
+        </div>
+      }
     >
       <AddJob />
 
@@ -77,7 +95,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           <option value="">Any status</option>
           {STATUSES.map((status) => (
             <option key={status} value={status}>
-              {status[0]?.toUpperCase() + status.slice(1)}
+              {getStatusLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
             </option>
           ))}
         </select>
@@ -86,9 +104,18 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           <option value="yes">Remote</option>
           <option value="no">Not remote</option>
         </select>
+        <select name="type" defaultValue={query.type} aria-label="Internships" className={selectClass}>
+          <option value="">Jobs and internships</option>
+          <option value="job">No internships</option>
+          <option value="internship">Internships only</option>
+        </select>
         <select name="open" defaultValue={query.open} aria-label="Open or closed" className={selectClass}>
           <option value="">Open</option>
           <option value="no">Closed</option>
+        </select>
+        <select name="sort" defaultValue={query.sort} aria-label="Sort by" className={selectClass}>
+          <option value="">Newest first</option>
+          <option value="priority">Highest priority first</option>
         </select>
         <Button type="submit" variant="outline">
           Search
@@ -119,6 +146,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
             <thead className="border-b text-muted-foreground">
               <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">
                 <th>Job</th>
+                <th>Fit</th>
                 <th className="hidden md:table-cell">Location</th>
                 <th className="hidden lg:table-cell">Remote</th>
                 <th className="hidden sm:table-cell">Posted</th>
@@ -136,6 +164,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
                     </Link>
                     <p className="text-muted-foreground">{job.company}</p>
                   </td>
+                  <td>{job.fitScore ?? <span className="text-muted-foreground">-</span>}</td>
                   <td className="hidden max-w-60 md:table-cell">
                     <p className="line-clamp-2">{job.location ?? "Unknown"}</p>
                   </td>
@@ -143,7 +172,12 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
                   <td className="hidden whitespace-nowrap sm:table-cell">
                     {job.postedAt ? formatDate(job.postedAt) : "Unknown"}
                   </td>
-                  <td className="whitespace-nowrap">{formatAge(job.postedAt ?? job.firstSeenAt)}</td>
+                  <td className="whitespace-nowrap">
+                    <p>{formatAge(job.postedAt ?? job.firstSeenAt)}</p>
+                    <span className="hidden sm:inline">
+                      <TierBadge tier={job.tier} />
+                    </span>
+                  </td>
                   <td>
                     <JobBadges job={job} />
                   </td>

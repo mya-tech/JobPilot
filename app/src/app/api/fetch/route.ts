@@ -1,9 +1,10 @@
 import { getDb } from "@jobpilot/core/db";
-import { FetchAlreadyRunningError, getFetchProgress, runFetch } from "@jobpilot/core/fetch";
+import { runFetch } from "@jobpilot/core/fetch";
+import { getRunProgress, RunAlreadyRunningError } from "@jobpilot/core/runs";
 
 /** Progress of the running fetch, or null. */
 export function GET() {
-  return Response.json(getFetchProgress(getDb()));
+  return Response.json(getRunProgress(getDb(), "fetch"));
 }
 
 /**
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   try {
     return Response.json(await runFetch(getDb()));
   } catch (error) {
-    if (!(error instanceof FetchAlreadyRunningError)) throw error;
+    if (!(error instanceof RunAlreadyRunningError)) throw error;
     return Response.json({ error: error.message }, { status: 409 });
   }
 }

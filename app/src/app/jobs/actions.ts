@@ -1,17 +1,23 @@
 "use server";
 
-import { AlreadyAppliedError, markApplied } from "@jobpilot/core/applications";
+import { AlreadyAppliedError, markApplied, NothingToUndoError, undoApplied } from "@jobpilot/core/applications";
 import { getDb } from "@jobpilot/core/db";
 import { type AddedJob, addJobByUrl, type JobDetails, updateManualJob } from "@jobpilot/core/jobs/manual";
+import { type FilterChanges, previewFilters, reapplyFilters, reviewJob } from "@jobpilot/core/jobs/review";
+import { KnowledgeError } from "@jobpilot/core/knowledge/full";
+import { estimateScoring, type ScoringEstimate } from "@jobpilot/core/scoring";
 import { revalidatePath } from "next/cache";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** Turns the mistakes I can fix into a message. Anything else is a bug, and is thrown. */
 function toError(error: unknown, invalid: (message: string) => string = (message) => message) {
   if (error instanceof ZodError) return { ok: false as const, error: invalid(error.issues[0]?.message ?? "Invalid") };
-  if (error instanceof AlreadyAppliedError) return { ok: false as const, error: error.message };
+  const expected = [AlreadyAppliedError, NothingToUndoError, KnowledgeError];
+  if (expected.some((type) => error instanceof type)) {
+    return { ok: false as const, error: (error as Error).message };
+  }
   throw error;
 }
 
@@ -40,6 +46,42 @@ export async function markJobApplied(id: number, date: string, note: string): Pr
     markApplied(getDb(), id, { date, note });
     revalidatePath("/", "layout");
     return { ok: true };
+  } catch (error) {
+    return toError(error);
+  }
+}
+
+export async function undoJobApplied(id: number): Promise<Result> {
+  try {
+    undoApplied(getDb(), id, "ui");
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (error) {
+    return toError(error);
+  }
+}
+
+const reviewStatus = z.enum(["new", "shortlisted", "skipped"]);
+
+export async function setJobStatus(id: number, status: z.infer<typeof reviewStatus>): Promise<void> {
+  reviewJob(getDb(), id, reviewStatus.parse(status));
+  revalidatePath("/", "layout");
+}
+
+export async function previewFilterChanges(): Promise<FilterChanges> {
+  return previewFilters(getDb());
+}
+
+export async function applyFilters(): Promise<{ skipped: number; restored: number }> {
+  const result = reapplyFilters(getDb(), "ui");
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** Free: only counts, nothing is sent. */
+export async function getScoringEstimate(): Promise<Result<{ estimate: ScoringEstimate }>> {
+  try {
+    return { ok: true, estimate: estimateScoring(getDb()) };
   } catch (error) {
     return toError(error);
   }

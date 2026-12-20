@@ -105,6 +105,12 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             hint="Jobs below this (0–100) aren't tailored or applied to."
             {...field("scoring", "minFitScore")}
           />
+          <NumberField
+            label="Monthly budget (US dollars)"
+            hint="Scoring stops when it's reached. 0 turns off paid scoring."
+            step={0.5}
+            {...field("scoring", "monthlyBudget")}
+          />
         </Section>
 
         <Section title="Freshness" description="Newer jobs come first. Anything older than Normal is Low.">
