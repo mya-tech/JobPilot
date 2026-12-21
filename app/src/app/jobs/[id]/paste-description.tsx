@@ -40,7 +40,7 @@ export function PasteDescription({ jobId }: { jobId: number }) {
   }
   return (
     <div className="w-full space-y-2">
-      <label htmlFor="pasted-description" className="text-sm font-medium">
+      <label htmlFor="pasted-description" className="text-small font-medium">
         Full description, copied from the posting
       </label>
       <Textarea
@@ -50,7 +50,7 @@ export function PasteDescription({ jobId }: { jobId: number }) {
         className="max-h-96 min-h-40"
         autoFocus
       />
-      <p className="text-xs text-muted-foreground">
+      <p className="text-small text-muted-foreground">
         It replaces the excerpt, and the job is scored again with it (about a tenth of a cent).
       </p>
       <div className="flex gap-2">

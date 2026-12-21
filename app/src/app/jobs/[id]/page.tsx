@@ -11,7 +11,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, JobBadges } from "@/components/badge";
 import { CopyButton } from "@/components/copy-button";
-import { Page } from "@/components/page";
+import { Card, Page, SectionTitle } from "@/components/page";
+import { Row, Rows } from "@/components/rows";
 import { ReviewButtons } from "@/components/review-buttons";
 import { Button } from "@/components/ui/button";
 import { EditJob } from "./edit-job";
@@ -51,8 +52,8 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const partial = isPartial({ ...job, descriptionLength: job.descriptionText.length });
   const priority = getJobPriority(getDb(), job);
   const priorityLine = priority !== null && (
-    <p className="mt-1 text-sm">
-      <span className="font-medium">
+    <p className="mt-1 text-small">
+      <span>
         Priority {Math.round(priority)} · {getPriorityLevel(priority, job.fitScore, getSettings(getDb()).scoring)}
       </span>
       <span className="block text-muted-foreground">
@@ -87,50 +88,43 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </Button>
       }
     >
-      <div className="space-y-5">
-        <section className="rounded-xl border p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <JobBadges job={{ ...job, applicationStatus: application?.status ?? null }} />
-            {!application && !job.duplicateOfId && (
-              <div className="flex flex-wrap gap-2">
-                <ReviewButtons jobId={job.id} status={job.status} title={job.title} />
-              </div>
+      <div className="space-y-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <JobBadges job={{ ...job, applicationStatus: application?.status ?? null }} />
+          {!application && !job.duplicateOfId && (
+            <div className="flex flex-wrap gap-2">
+              <ReviewButtons jobId={job.id} status={job.status} title={job.title} />
+            </div>
+          )}
+        </div>
+
+        {(job.duplicateOfId || duplicates.length > 0) && (
+          <div className="-mt-4 space-y-1 text-small text-muted-foreground">
+            {job.duplicateOfId && (
+              <p>
+                This is a copy of <Link href={`/jobs/${job.duplicateOfId}`} className="text-brand underline-offset-4 hover:underline">the same job from a better source</Link>. Use that one to apply.
+              </p>
+            )}
+            {duplicates.length > 0 && (
+              <p>
+                Also found on:{" "}
+                {duplicates.map((duplicate) => (
+                  <a key={duplicate.id} href={duplicate.url} target="_blank" rel="noreferrer" className="mr-2 text-brand underline-offset-4 hover:underline">
+                    {duplicate.source}
+                  </a>
+                ))}
+              </p>
             )}
           </div>
-          <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
-            {details.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {job.duplicateOfId && (
-            <p className="mt-4 text-sm">
-              This is a copy of{" "}
-              <Link href={`/jobs/${job.duplicateOfId}`} className="underline underline-offset-4">
-                the same job from a better source
-              </Link>
-              . Use that one to apply.
-            </p>
-          )}
-          {duplicates.length > 0 && (
-            <p className="mt-4 text-sm">
-              Also found on:{" "}
-              {duplicates.map((duplicate) => (
-                <a
-                  key={duplicate.id}
-                  href={duplicate.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mr-2 underline underline-offset-4"
-                >
-                  {duplicate.source}
-                </a>
-              ))}
-            </p>
-          )}
-        </section>
+        )}
+
+        <Rows title="Details">
+          {details.map(([label, value]) => (
+            <Row key={label} label={label} className="py-3">
+              <span className="text-muted-foreground">{value}</span>
+            </Row>
+          ))}
+        </Rows>
 
         {!job.duplicateOfId &&
           (job.fitDetails ? (
@@ -148,20 +142,20 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <ScoreJob jobId={job.id} scored />
             </Fit>
           ) : (
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-5">
+            <Card className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold">Match</h2>
-                <p className="text-sm text-muted-foreground">Not scored yet.</p>
+                <SectionTitle>Match</SectionTitle>
+                <p className="text-small text-muted-foreground">Not scored yet.</p>
               </div>
               <ScoreJob jobId={job.id} scored={false} />
-            </section>
+            </Card>
           ))}
 
         {!job.duplicateOfId && (
-          <section className="rounded-xl border p-5">
-            <h2 className="mb-3 text-base font-semibold">Application</h2>
+          <Card>
+            <SectionTitle className="mb-3">Application</SectionTitle>
             {application ? (
-              <div className="text-sm">
+              <div className="text-small">
                 <p>
                   Applied{application.submittedAt && ` on ${formatDate(application.submittedAt)}`}
                   {application.mode === "manual" && ", by you"}.
@@ -174,12 +168,12 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
             ) : (
               <MarkApplied jobId={job.id} today={toDateInput(new Date())} />
             )}
-          </section>
+          </Card>
         )}
 
         {job.source === "manual" && (
-          <section className="rounded-xl border p-5">
-            <h2 className="mb-3 text-base font-semibold">Job details</h2>
+          <Card>
+            <SectionTitle className="mb-3">Job details</SectionTitle>
             <EditJob
               jobId={job.id}
               details={{
@@ -190,13 +184,13 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                 description: job.descriptionText,
               }}
             />
-          </section>
+          </Card>
         )}
 
         {job.source !== "manual" && (
-          <section className="rounded-xl border p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-semibold">
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-medium">
                 Description {partial && <Badge>Partial description</Badge>}
                 {job.descriptionByMe && <Badge>Pasted by you</Badge>}
                 {job.descriptionUrl && <Badge>From {new URL(job.descriptionUrl).hostname}</Badge>}
@@ -204,10 +198,10 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <CopyButton text={job.descriptionText} />
             </div>
             {partial && !job.duplicateOfId && (
-              <div className="mt-2 space-y-2 text-sm text-muted-foreground">
+              <div className="mt-4 space-y-2 text-small text-muted-foreground">
                 <p>{describeSearch(job, getBoardSearch(getDb(), job.companyKey))}</p>
                 <details>
-                  <summary className="cursor-pointer">Can&apos;t wait? Get the full description yourself</summary>
+                  <summary className="cursor-pointer text-foreground">Can&apos;t wait? Get the full description yourself</summary>
                   <div className="mt-3 space-y-4">
                     <PasteLink jobId={job.id} />
                     <div className="space-y-2">
@@ -219,7 +213,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               </div>
             )}
             {/* Plain text on purpose: the posting's HTML is untrusted. */}
-            <div className="mt-3 break-words whitespace-pre-wrap">
+            <div className="mt-5 leading-7 break-words whitespace-pre-wrap">
               {job.descriptionText || "This posting has no description."}
             </div>
           </section>

@@ -70,8 +70,8 @@ export function SettingsForm({ initial }: { initial: Settings }) {
 
   return (
     <form onSubmit={save} noValidate>
-      <fieldset key={version} disabled={saving} className="space-y-5">
-        <Section title="Job filters" description="One entry per line.">
+      <fieldset key={version} disabled={saving} className="space-y-12">
+        <Section title="Job filters">
           <ListField label="Job titles" {...field("filters", "titles")} />
           <ListField label="Locations" {...field("filters", "locations")} />
           <ListField
@@ -238,12 +238,12 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       </fieldset>
 
       {dirty && (
-        <div className="sticky bottom-4 mt-5 flex items-center justify-between gap-3 rounded-xl border bg-popover p-3 pl-5">
-          <p role="status" className="text-sm">
+        <div className="sticky bottom-4 mt-8 flex items-center justify-between gap-3 rounded-full border bg-popover py-2 pr-2 pl-5 shadow-field">
+          <p role="status" className="text-small">
             {issues.length > 0 ? "Fix the errors to save" : "Unsaved changes"}
           </p>
           <div className="flex gap-2">
-            <Button type="button" variant="ghost" disabled={saving} onClick={() => load(saved)}>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => load(saved)}>
               Discard
             </Button>
             <Button type="submit" disabled={saving || issues.length > 0}>

@@ -40,7 +40,7 @@ export function PasteLink({ jobId }: { jobId: number }) {
         save();
       }}
     >
-      <label htmlFor="posting-link" className="block text-sm font-medium text-foreground">
+      <label htmlFor="posting-link" className="block text-small font-medium text-foreground">
         Employer&apos;s posting link
       </label>
       <div className="flex flex-wrap gap-2">
@@ -57,7 +57,7 @@ export function PasteLink({ jobId }: { jobId: number }) {
           <LinkIcon aria-hidden /> {saving ? "Reading and scoring…" : "Get full description"}
         </Button>
       </div>
-      <p className="text-xs">
+      <p className="text-small">
         Open Apply on Adzuna, then copy the address of the employer&apos;s page you land on. The job is scored again
         with the full text (about a tenth of a cent).
       </p>

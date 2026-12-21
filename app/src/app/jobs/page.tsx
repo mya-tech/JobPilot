@@ -10,13 +10,15 @@ import { formatAge } from "@jobpilot/core/time";
 import { XIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge, getStatusLabel, JobBadges, Match, Priority } from "@/components/badge";
+import { FreshTag, getStatusLabel, JobBadges, Match, Priority } from "@/components/badge";
+import { Chip, Chips } from "@/components/chips";
 import { formatLocation } from "@/components/location";
 import { describeBySource, SOURCE_LABELS } from "@/components/sources";
 import { EmptyState, Page } from "@/components/page";
 import { ScoreButton } from "@/components/score-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { AddJob } from "./add-job";
 import { FetchButton } from "./fetch-button";
 import { ReapplyFilters } from "./reapply-filters";
@@ -27,8 +29,8 @@ const PAGE_SIZE = 50;
 /** Shorter than the badges, so the filter row fits on one line. */
 const FILTER_STATUS_LABELS: Partial<Record<string, string>> = { filtered: "Filtered", too_old: "Too old" };
 const STATUSES = [...JOB_STATUSES, "applied"] as const;
-// On one row (xl), each select gives up width rather than pushing the row past the edge.
-const selectClass = "h-8 shrink-0 rounded-lg border border-input bg-background px-2 text-sm xl:min-w-0 xl:shrink";
+// On one row (lg), each select gives up width rather than pushing the row past the edge.
+const selectWrapper = "lg:min-w-0 lg:shrink";
 
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const params = await searchParams;
@@ -57,6 +59,10 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const pages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(get("page"))) || 1));
   const pageHref = (number: number) => `/jobs?${new URLSearchParams({ ...query, page: String(number) })}`;
+  const statusHref = (status: string) => {
+    const params = new URLSearchParams(Object.entries({ ...query, status }).filter(([, value]) => value));
+    return `/jobs${params.size > 0 ? `?${params}` : ""}`;
+  };
 
   const companies = listCompanies(db);
   const failing = companies.filter((company) => company.status === "error").length;
@@ -72,7 +78,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       title="Jobs"
       description="Jobs that match your filters."
       actions={
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <ReapplyFilters />
           <ScoreButton initial={getRunProgress(db, "score")} missingKey={getMissingKey(getSettings(db).ai)} />
           <FetchButton initial={getRunProgress(db, "fetch")} />
@@ -82,8 +88,8 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       <AddJob />
 
       {lastFetch && (
-        <details className="mt-3 rounded-xl border px-4 py-3 text-sm">
-          <summary className="cursor-pointer">
+        <details className="mt-4 rounded-2xl border px-5 py-3.5 text-small">
+          <summary className="cursor-pointer text-muted-foreground marker:text-muted-foreground">
             Last fetch: {lastFetch.new ?? 0} new{bySource && ` (${bySource})`} · {warnings.length}{" "}
             {warnings.length === 1 ? "warning" : "warnings"} · Adzuna calls used: {adzunaCalls}
           </summary>
@@ -105,68 +111,76 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         </details>
       )}
 
-      {/* One row on desktop. Short placeholder labels keep it narrow; each select still has a name for screen readers. */}
-      <form className="mt-6 flex flex-wrap items-center gap-2 xl:flex-nowrap xl:gap-1.5" role="search">
+      <form className="mt-10 space-y-4" role="search">
         <Input
+          id="search"
           type="search"
           name="q"
           defaultValue={query.q}
           aria-label="Search"
-          placeholder="Title, company or location"
-          className="w-full sm:w-64 xl:w-auto xl:min-w-32 xl:flex-1"
+          placeholder="Search by title, company or location"
         />
-        <select name="status" defaultValue={query.status} aria-label="Status" className={selectClass}>
-          <option value="">Status</option>
-          {STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {FILTER_STATUS_LABELS[status] ?? getStatusLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
-            </option>
-          ))}
-        </select>
-        <select name="source" defaultValue={query.source} aria-label="Source" className={selectClass}>
-          <option value="">Source</option>
-          {JOB_SOURCES.map((source) => (
-            <option key={source} value={source}>
-              {SOURCE_LABELS[source]}
-            </option>
-          ))}
-        </select>
-        <select name="remote" defaultValue={query.remote} aria-label="Remote" className={selectClass}>
-          <option value="">Remote?</option>
-          <option value="yes">Remote</option>
-          <option value="no">Not remote</option>
-        </select>
-        <select name="type" defaultValue={query.type} aria-label="Internships" className={selectClass}>
-          <option value="">All types</option>
-          <option value="job">Jobs only</option>
-          <option value="internship">Internships</option>
-        </select>
-        <select name="open" defaultValue={query.open} aria-label="Open or closed" className={selectClass}>
-          <option value="">Open</option>
-          <option value="no">Closed</option>
-        </select>
-        <select name="sort" defaultValue={query.sort} aria-label="Sort by" className={selectClass}>
-          <option value="">Apply first</option>
-          <option value="match">Best match</option>
-          <option value="newest">Newest</option>
-        </select>
-        <Button type="submit" variant="outline" className="shrink-0">
-          Search
-        </Button>
-        {filtered && (
-          <Button asChild variant="ghost" size="icon" className="shrink-0">
-            <Link href="/jobs" aria-label="Clear filters" title="Clear filters">
-              <XIcon aria-hidden />
-            </Link>
+        {query.status && <input type="hidden" name="status" value={query.status} />}
+        {/* One row on desktop; each select still has a name for screen readers. */}
+        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          <Select name="source" defaultValue={query.source} aria-label="Source" wrapperClassName={selectWrapper}>
+            <option value="">All sources</option>
+            {JOB_SOURCES.map((source) => (
+              <option key={source} value={source}>
+                {SOURCE_LABELS[source]}
+              </option>
+            ))}
+          </Select>
+          <Select name="remote" defaultValue={query.remote} aria-label="Remote" wrapperClassName={selectWrapper}>
+            <option value="">Remote or not</option>
+            <option value="yes">Remote</option>
+            <option value="no">Not remote</option>
+          </Select>
+          <Select name="type" defaultValue={query.type} aria-label="Internships" wrapperClassName={selectWrapper}>
+            <option value="">All types</option>
+            <option value="job">Jobs only</option>
+            <option value="internship">Internships</option>
+          </Select>
+          <Select name="open" defaultValue={query.open} aria-label="Open or closed" wrapperClassName={selectWrapper}>
+            <option value="">Open</option>
+            <option value="no">Closed</option>
+          </Select>
+          <Select name="sort" defaultValue={query.sort} aria-label="Sort by" wrapperClassName={selectWrapper}>
+            <option value="">Apply first</option>
+            <option value="match">Best match</option>
+            <option value="newest">Newest</option>
+          </Select>
+          <Button type="submit" variant="outline" className="shrink-0">
+            Search
           </Button>
-        )}
+          {filtered && (
+            <Button asChild variant="ghost" size="icon" className="shrink-0">
+              <Link href="/jobs" aria-label="Clear filters" title="Clear filters">
+                <XIcon aria-hidden />
+              </Link>
+            </Button>
+          )}
+        </div>
       </form>
 
-      <div className="mt-4 mb-2 flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
+      <div className="mt-5">
+        <Chips label="Status">
+          <Chip href={statusHref("")} selected={!query.status}>
+            All
+          </Chip>
+          {STATUSES.map((status) => (
+            <Chip key={status} href={statusHref(status)} selected={query.status === status}>
+              {FILTER_STATUS_LABELS[status] ?? getStatusLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
+            </Chip>
+          ))}
+        </Chips>
+      </div>
+
+      <div className="mt-8 mb-1 flex flex-wrap justify-between gap-2 text-small text-muted-foreground">
         <p>
           {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
         </p>
-        <Link href="/jobs/companies" className="underline underline-offset-4">
+        <Link href="/jobs/companies" className="text-foreground underline-offset-4 hover:underline">
           Watchlist: {companies.length} companies{failing > 0 && `, ${failing} failing`}
         </Link>
       </div>
@@ -176,10 +190,10 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           {filtered ? "No jobs match this search." : "No jobs yet. Use “Fetch now” to look for some."}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b text-muted-foreground">
-              <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium sm:[&>th]:px-4">
+        <div className="-mx-2 overflow-x-auto sm:mx-0">
+          <table className="w-full text-left">
+            <thead className="border-b text-xs text-muted-foreground">
+              <tr className="[&>th]:px-2 [&>th]:py-3 [&>th]:font-normal sm:[&>th]:px-3">
                 <th>Job</th>
                 <th className="hidden md:table-cell">Location</th>
                 <th className="hidden sm:table-cell">Posted</th>
@@ -194,34 +208,34 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
                 const posted = (
                   <>
                     {formatAge(job.postedAt ?? job.firstSeenAt)} ago
-                    {job.tier === "priority" && <Badge>Fresh</Badge>}
+                    {job.tier === "priority" && <FreshTag />}
                   </>
                 );
                 return (
-                  <tr key={job.id} className="relative hover:bg-muted [&>td]:px-3 [&>td]:py-2.5 sm:[&>td]:px-4">
+                  <tr key={job.id} className="relative align-top hover:bg-muted/60 [&>td]:px-2 [&>td]:py-4 sm:[&>td]:px-3">
                     <td>
                       {/* The link covers the whole row, so the row is clickable and works with a keyboard. */}
                       <Link href={`/jobs/${job.id}`} className="font-medium after:absolute after:inset-0">
                         {job.title}
                       </Link>
-                      <p className="text-muted-foreground">{job.company}</p>
+                      <p className="text-small text-muted-foreground">{job.company}</p>
                       {/* On a phone, the hidden columns fold in here. */}
-                      <p className="line-clamp-1 text-xs text-muted-foreground md:hidden">{location}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
+                      <p className="line-clamp-1 text-small text-muted-foreground md:hidden">{location}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-small text-muted-foreground sm:hidden">
                         {posted}
                         <JobBadges job={job} />
                       </div>
                     </td>
-                    <td className="hidden max-w-60 md:table-cell">
+                    <td className="hidden max-w-60 text-small md:table-cell">
                       <p className="line-clamp-2">{location}</p>
                     </td>
-                    <td className="hidden sm:table-cell">
+                    <td className="hidden text-small sm:table-cell">
                       <p className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">{posted}</p>
                     </td>
-                    <td>
+                    <td className="text-small">
                       <Match score={job.fitScore} />
                     </td>
-                    <td>
+                    <td className="text-small">
                       <Priority priority={job.priority} match={job.fitScore} scoring={scoring} />
                     </td>
                     <td className="hidden sm:table-cell">
@@ -236,7 +250,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       )}
 
       {pages > 1 && (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-center gap-3 text-sm">
+        <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-3 text-small text-muted-foreground">
           {page > 1 && (
             <Button asChild variant="outline">
               <Link href={pageHref(page - 1)}>Previous</Link>

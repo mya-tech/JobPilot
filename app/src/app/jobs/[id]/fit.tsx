@@ -1,6 +1,7 @@
 import type { FitDetails } from "@jobpilot/core/scoring/fit";
 import { getMatchLabel } from "@jobpilot/core/scoring/priority";
 import { Badge } from "@/components/badge";
+import { Card, SectionTitle } from "@/components/page";
 import { RetryScore } from "./retry-score";
 
 function List({ title, items }: { title: string; items: string[] }) {
@@ -8,7 +9,7 @@ function List({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
       <h3 className="font-medium">{title}</h3>
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+      <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-muted-foreground marker:text-muted-foreground/60">
         {items.map((item) => (
           <li key={item}>{item}</li>
         ))}
@@ -38,33 +39,33 @@ export function Fit({
 }) {
   if (details.method === "failed") {
     return (
-      <section className="rounded-xl border p-5">
-        <h2 className="text-base font-semibold">Match score failed</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+      <Card>
+        <SectionTitle>Match score failed</SectionTitle>
+        <p className="mt-1 text-small text-muted-foreground">
           The AI gave an unusable answer twice. It isn&apos;t tried again by itself, so it can&apos;t keep costing money.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <RetryScore jobId={jobId} />
           {children}
         </div>
-      </section>
+      </Card>
     );
   }
   return (
-    <section className="rounded-xl border p-5">
+    <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">
+        <SectionTitle>
           Match: {score}/100{getMatchLabel(score) && ` · ${getMatchLabel(score)}`}
-        </h2>
+        </SectionTitle>
         {children}
       </div>
       {priority}
       {lowConfidence && (
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-small text-muted-foreground">
           Low confidence: scored from an excerpt. It&apos;s scored again when the full description is found.
         </p>
       )}
-      <div className="mt-3 space-y-4 text-sm">
+      <div className="mt-5 space-y-5 text-small">
         {details.method === "ai" && (
           <div className="flex flex-wrap gap-1">
             <Badge>{details.roleLevel === "intern" ? "internship" : details.roleLevel}</Badge>
@@ -83,6 +84,6 @@ export function Fit({
           <p className="text-muted-foreground">Scored by the free keyword check, without AI.</p>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

@@ -33,7 +33,7 @@ export function AddJob() {
   }
 
   return (
-    <form onSubmit={add} className="flex gap-2 rounded-xl border p-3">
+    <form onSubmit={add} className="flex items-center gap-2">
       <Input
         name="url"
         type="url"

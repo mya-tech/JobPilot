@@ -67,7 +67,7 @@ export function ReapplyFilters() {
         {preview && (
           <AlertDialogContent title="Re-apply filters">
             <AlertDialogDescription asChild>
-              <div className="mt-2 space-y-3 text-sm text-muted-foreground">
+              <div className="mt-2 space-y-3 text-small text-muted-foreground">
                 <JobList label="to skip (filters)" jobs={preview.skip} />
                 <JobList label="to skip (too old)" jobs={preview.tooOld} />
                 <JobList label="to bring back" jobs={preview.restore} />

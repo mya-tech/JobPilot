@@ -31,6 +31,15 @@ Then open http://localhost:3000. The database is created on first run.
 
 Timestamps are stored in UTC and shown in Toronto time.
 
+## Design
+
+A quiet, neutral look: light and dark follow the system. The tokens (colours, type sizes, radius, field shadow) are in `app/src/app/globals.css`, as CSS variables for light and dark, read by the Tailwind theme.
+
+- **Type:** the system font (Inter if installed), 15px body, 24px regular page titles with a muted subtitle.
+- **Colour:** near-black on off-white, hairline dividers, one accent blue for links, focus and switches. Only the Match dot and the "Fresh" tag have their own colours.
+- **Building blocks** (`app/src/components`): `Page` (title, subtitle, a 768px column or 1100px for tables), `Rows`/`Row` (label and description on the left, value or control on the right, as in Settings, Profile and job details), `Chips` (the selected filter is a black pill), `Card`, `UsageBar`, `Select` (a native select drawn as a pill), and the pill `Button` (grey by default, black for the main action) and `Input`.
+- **Sidebar:** 260px, can be closed (remembered in the browser), and a drawer behind a menu button on phones. "New chat" is a placeholder for later.
+
 ## Features
 
 ### Settings

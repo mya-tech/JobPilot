@@ -1,5 +1,6 @@
 import { type Bullet, isMissing, type Profile, SKILL_LEVELS } from "@jobpilot/core/knowledge/schema";
 import { cn } from "cn";
+import { Row, Rows } from "@/components/rows";
 
 const LEVEL_LABELS = { strong: "Strong", working: "Working", light: "Light" };
 
@@ -9,8 +10,7 @@ export function ProfileView({ profile }: { profile: Profile }) {
 
   return (
     <>
-      <Section title="Basics">
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
+      <Rows title="Basics">
           <Detail label="Name" value={basics.name} />
           <Detail label="Preferred name" value={basics.preferredName} />
           <Detail label="Email" value={basics.email} />
@@ -26,13 +26,12 @@ export function ProfileView({ profile }: { profile: Profile }) {
               .map((l) => `${l.name} (${l.level})`)
               .join(", ")}
           />
-        </dl>
-      </Section>
+      </Rows>
 
       <Section title="Summaries">
         {profile.summaries.map((summary) => (
           <Item key={summary.id} exclude={summary.exclude}>
-            <p className="text-sm">
+            <p className="text-small">
               <Text value={summary.text} />
             </p>
             <Tags tags={summary.tags} />
@@ -45,15 +44,15 @@ export function ProfileView({ profile }: { profile: Profile }) {
           <Item key={job.id} exclude={job.exclude} title={job.company}>
             {!job.exclude && (
               <>
-                <p className="text-sm">
+                <p className="text-small">
                   <Text value={job.title} />
                 </p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-small text-muted-foreground">
                   <Dates start={job.start} end={job.end} /> · <Text value={job.location} />
                 </p>
               </>
             )}
-            {job.note && <p className="text-sm text-muted-foreground">Private note: {job.note}</p>}
+            {job.note && <p className="text-small text-muted-foreground">Private note: {job.note}</p>}
             <Bullets bullets={job.bullets} />
           </Item>
         ))}
@@ -62,8 +61,8 @@ export function ProfileView({ profile }: { profile: Profile }) {
       <Section title="Projects">
         {profile.projects.map((project) => (
           <Item key={project.id} exclude={project.exclude} title={project.name}>
-            <p className="text-sm text-muted-foreground">{project.stack.join(", ")}</p>
-            <p className="text-sm break-words text-muted-foreground">
+            <p className="text-small text-muted-foreground">{project.stack.join(", ")}</p>
+            <p className="text-small break-words text-muted-foreground">
               Repo: {project.repo === null ? "none" : <Text value={project.repo} />}
               {project.demo && (
                 <>
@@ -79,15 +78,15 @@ export function ProfileView({ profile }: { profile: Profile }) {
 
       <Section title="Skills">
         {SKILL_LEVELS.map((level) => (
-          <div key={level}>
-            <h3 className="text-sm font-medium">{LEVEL_LABELS[level]}</h3>
+          <div key={level} className="py-4">
+            <h3 className="font-medium">{LEVEL_LABELS[level]}</h3>
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {skills
                 .filter((skill) => skill.level === level)
                 .map((skill) => (
                   <li
                     key={skill.name}
-                    className={cn("rounded-full border px-2.5 py-0.5 text-sm", skill.exclude && "text-muted-foreground")}
+                    className={cn("rounded-full bg-secondary px-3 py-1 text-smallall", skill.exclude && "text-muted-foreground")}
                   >
                     {skill.name} {skill.exclude && <ExcludedBadge />}
                   </li>
@@ -100,17 +99,17 @@ export function ProfileView({ profile }: { profile: Profile }) {
       <Section title="Education">
         {profile.education.map((school) => (
           <Item key={school.id} exclude={school.exclude} title={school.school}>
-            <p className="text-sm">
+            <p className="text-small">
               <Text value={school.credential} />
             </p>
             {!school.exclude && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-small text-muted-foreground">
                 <Dates start={school.start} end={school.end} /> · Status: <Text value={school.status} />
                 {school.gpa && ` · GPA ${school.gpa}`}
               </p>
             )}
-            {school.honours.length > 0 && <p className="text-sm">{school.honours.join(", ")}</p>}
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+            {school.honours.length > 0 && <p className="text-small">{school.honours.join(", ")}</p>}
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-small">
               {school.coursework.map((course) => (
                 <li key={course.name} className={cn(course.exclude && "text-muted-foreground")}>
                   {course.name} {course.exclude && <ExcludedBadge />}
@@ -124,7 +123,7 @@ export function ProfileView({ profile }: { profile: Profile }) {
       <Section title="Awards">
         {profile.awards.map((award) => (
           <Item key={award.id} exclude={award.exclude}>
-            <p className="text-sm">
+            <p className="text-small">
               <Text value={award.text} />
             </p>
           </Item>
@@ -134,13 +133,9 @@ export function ProfileView({ profile }: { profile: Profile }) {
   );
 }
 
+/** A title, then one item per row, split by hairlines. */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-xl border p-5">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <div className="mt-4 space-y-6">{children}</div>
-    </section>
-  );
+  return <Rows title={title}>{children}</Rows>;
 }
 
 function Item({
@@ -153,7 +148,7 @@ function Item({
   children: React.ReactNode;
 }) {
   return (
-    <article className={cn(exclude && "text-muted-foreground")}>
+    <article className={cn("py-4", exclude && "text-muted-foreground")}>
       {(title || exclude) && (
         <h3 className="font-medium">
           {title} {exclude && <ExcludedBadge />}
@@ -167,7 +162,7 @@ function Item({
 function Bullets({ bullets }: { bullets: Bullet[] }) {
   if (bullets.length === 0) return null;
   return (
-    <ul className="mt-2 list-disc space-y-3 pl-5 text-sm">
+    <ul className="mt-2 list-disc space-y-3 pl-5 text-small">
       {bullets.map((bullet) => (
         <li key={bullet.id} className={cn(bullet.exclude && "text-muted-foreground")}>
           <Text value={bullet.text} /> {bullet.exclude && <ExcludedBadge />}
@@ -197,7 +192,7 @@ function Tags({ tags }: { tags: string[] }) {
 
 function ExcludedBadge() {
   return (
-    <span className="ml-1 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+    <span className="ml-1 rounded-full bg-secondary px-2 py-px text-xs text-muted-foreground">
       Excluded
     </span>
   );
@@ -215,10 +210,11 @@ function Text({ value }: { value: string | null | undefined }) {
 
 function Detail({ label, value }: { label: string; value: string | null | undefined }) {
   return (
-    <div className="contents">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="break-words">{value === null || value === undefined ? "None" : <Text value={value} />}</dd>
-    </div>
+    <Row label={label} className="py-3">
+      <span className="break-words text-muted-foreground">
+        {value === null || value === undefined ? "None" : <Text value={value} />}
+      </span>
+    </Row>
   );
 }
 

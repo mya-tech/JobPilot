@@ -5,10 +5,20 @@ import {
 } from "@jobpilot/core/scoring/priority";
 import type { Settings } from "@jobpilot/core/settings/schema";
 
+/** A light grey pill with muted text. Never coloured. */
 export function Badge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-block rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground first-letter:uppercase">
+    <span className="inline-block rounded-full bg-secondary px-2 py-px text-xs whitespace-nowrap text-muted-foreground first-letter:uppercase">
       {children}
+    </span>
+  );
+}
+
+/** Posted within the "Fresh" window. With the Match dot, the only colour in lists. */
+export function FreshTag() {
+  return (
+    <span className="inline-block rounded-full bg-fresh/10 px-2 py-px text-xs font-medium whitespace-nowrap text-fresh">
+      Fresh
     </span>
   );
 }
@@ -25,7 +35,7 @@ export function JobBadges({
   return (
     <span className="inline-flex flex-wrap gap-1">
       {job.applicationStatus ? (
-        <span className="inline-block rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground first-letter:uppercase">
+        <span className="inline-block rounded-full bg-secondary px-2 py-px text-xs font-medium whitespace-nowrap text-foreground first-letter:uppercase">
           {job.applicationStatus}
         </span>
       ) : (

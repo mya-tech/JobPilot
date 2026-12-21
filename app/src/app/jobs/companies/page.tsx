@@ -22,10 +22,10 @@ export default function CompaniesPage() {
       title="Watchlist"
       description={`${companies.length} companies, ${discovered} found by JobPilot from Adzuna jobs. ${count("adapter pending")} use a job site JobPilot can't read yet, and ${count("blocked")} ask for a CAPTCHA.`}
     >
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b text-muted-foreground">
-            <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">
+      <div className="-mx-2 overflow-x-auto sm:mx-0">
+        <table className="w-full text-left text-small">
+          <thead className="border-b text-xs text-muted-foreground">
+            <tr className="[&>th]:px-2 [&>th]:py-3 [&>th]:font-normal sm:[&>th]:px-3">
               <th>Company</th>
               <th>Job site</th>
               <th>Boost</th>
@@ -35,7 +35,7 @@ export default function CompaniesPage() {
           </thead>
           <tbody className="divide-y">
             {companies.map((company) => (
-              <tr key={company.id} className="[&>td]:px-4 [&>td]:py-2.5">
+              <tr key={company.id} className="align-top [&>td]:px-2 [&>td]:py-4 sm:[&>td]:px-3">
                 <td>
                   {company.careersUrl ? (
                     <a
@@ -50,9 +50,9 @@ export default function CompaniesPage() {
                     company.name
                   )}
                 </td>
-                <td className="capitalize">{company.ats ?? "Unknown"}</td>
-                <td>×{company.boost}</td>
-                <td className="whitespace-nowrap">
+                <td className="text-muted-foreground capitalize">{company.ats ?? "Unknown"}</td>
+                <td className="text-muted-foreground">×{company.boost}</td>
+                <td className="whitespace-nowrap text-muted-foreground">
                   {company.lastFetchedAt ? formatDateTime(company.lastFetchedAt) : "Never"}
                 </td>
                 <td>

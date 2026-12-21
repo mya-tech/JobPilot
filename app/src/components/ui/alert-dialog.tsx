@@ -16,9 +16,9 @@ function AlertDialogContent({
 }) {
   return (
     <AlertDialogPrimitive.Portal>
-      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
-      <AlertDialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-popover p-5 text-popover-foreground outline-none">
-        <AlertDialogPrimitive.Title className="text-base font-semibold">
+      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
+      <AlertDialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border bg-popover p-6 text-popover-foreground outline-none">
+        <AlertDialogPrimitive.Title className="text-lg font-medium">
           {title}
         </AlertDialogPrimitive.Title>
         {children}
@@ -30,7 +30,7 @@ function AlertDialogContent({
 const AlertDialogDescription = AlertDialogPrimitive.Description
 
 function AlertDialogFooter({ children }: { children: React.ReactNode }) {
-  return <div className="mt-5 flex justify-end gap-2">{children}</div>
+  return <div className="mt-6 flex justify-end gap-2">{children}</div>
 }
 
 export {

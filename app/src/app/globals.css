@@ -4,8 +4,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * The design tokens. Colours live in the CSS variables below (light, then dark),
+ * and Tailwind reads them through this theme: bg-background, text-muted-foreground,
+ * border-border, bg-secondary, text-brand...
+ */
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, -apple-system, system-ui, "Segoe UI", Inter, Roboto, "Helvetica Neue", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-popover: var(--popover);
@@ -14,6 +19,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -23,34 +29,51 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-brand: var(--brand);
+  --color-fresh: var(--fresh);
   --color-sidebar: var(--sidebar);
   --color-sidebar-accent: var(--sidebar-accent);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  /* Type scale: 24px page titles, 15px body, 14px small print. */
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --shadow-field: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: #ffffff;
+  --radius: 0.75rem;
+  --background: #fcfcfc;
   --foreground: #0d0d0d;
   --popover: #ffffff;
   --popover-foreground: #0d0d0d;
+  /* Primary actions and the selected chip: black. */
   --primary: #0d0d0d;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f4;
+  /* Everything else: soft grey pills. */
+  --secondary: #f0f0f0;
+  --secondary-hover: #e6e6e6;
   --secondary-foreground: #0d0d0d;
-  --muted: #f4f4f4;
+  --muted: #f3f3f3;
   --muted-foreground: #6b6b6b;
-  --accent: #f4f4f4;
+  --accent: #f3f3f3;
   --accent-foreground: #0d0d0d;
-  --destructive: #c8281e;
-  --border: #e5e5e5;
-  --input: #d4d4d4;
-  /* The single accent colour: switches and focus rings only. */
-  --brand: #2563eb;
+  --destructive: #d0312d;
+  /* Hairline dividers and card borders. */
+  --border: #ededed;
+  /* Field borders, a little stronger. */
+  --input: #e3e3e3;
+  /* The one accent colour: links, focus rings, switches, selected dot. */
+  --brand: #2f6fe4;
   --ring: var(--brand);
+  /* The "Fresh" tag, the only other colour with the Match dots. */
+  --fresh: #0f8a4f;
   --sidebar: #f9f9f9;
   --sidebar-accent: #ececec;
 }
@@ -60,19 +83,21 @@
   --foreground: #ececec;
   --popover: #2a2a2a;
   --popover-foreground: #ececec;
-  --primary: #ececec;
-  --primary-foreground: #171717;
-  --secondary: #2f2f2f;
+  --primary: #f3f3f3;
+  --primary-foreground: #0d0d0d;
+  --secondary: #303030;
+  --secondary-hover: #3a3a3a;
   --secondary-foreground: #ececec;
-  --muted: #2f2f2f;
-  --muted-foreground: #a6a6a6;
+  --muted: #2a2a2a;
+  --muted-foreground: #afafaf;
   --accent: #2f2f2f;
   --accent-foreground: #ececec;
   --destructive: #ff8a80;
-  --border: #2f2f2f;
-  --input: #4a4a4a;
-  --brand: #3b82f6;
-  --sidebar: #171717;
+  --border: #303030;
+  --input: #3d3d3d;
+  --brand: #5b9bff;
+  --fresh: #4cc38a;
+  --sidebar: #181818;
   --sidebar-accent: #2a2a2a;
 }
 
@@ -81,6 +106,9 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background font-sans text-[15px] leading-relaxed text-foreground antialiased;
+    @apply bg-background font-sans text-body text-foreground antialiased;
+  }
+  a:not([class]) {
+    @apply text-brand underline-offset-4 hover:underline;
   }
 }

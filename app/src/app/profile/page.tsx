@@ -2,6 +2,7 @@ import { KnowledgeError, loadAnswers, loadFullProfile, loadStories } from "@jobp
 import { findGaps, type Gap } from "@jobpilot/core/knowledge/gaps";
 import type { Metadata } from "next";
 import { Page } from "@/components/page";
+import { Rows } from "@/components/rows";
 import { ProfileView } from "./profile-view";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -33,12 +34,12 @@ export default function ProfilePage() {
 
   return (
     <Page title="Profile" description="The facts JobPilot can use about you. Edit them in the data folder.">
-      <div className="space-y-5">
+      <div className="space-y-12">
         {errors.map((error) => (
           <p
             key={error}
             role="alert"
-            className="rounded-xl border border-destructive p-5 text-sm break-words whitespace-pre-wrap text-destructive"
+            className="rounded-2xl border border-destructive/40 p-5 text-small break-words whitespace-pre-wrap text-destructive"
           >
             {error}
           </p>
@@ -52,19 +53,17 @@ export default function ProfilePage() {
 
 function GapsPanel({ gaps }: { gaps: Gap[] }) {
   return (
-    <section className="rounded-xl border p-5">
-      <h2 className="text-base font-semibold">Gaps ({gaps.length})</h2>
-      <div className="mt-3 divide-y">
+    <Rows title={`Gaps (${gaps.length})`}>
         {GAP_GROUPS.map(({ kind, title, hint }) => {
           const items = gaps.filter((gap) => gap.kind === kind);
           if (items.length === 0) return null;
           return (
-            <details key={kind} open={kind === "excluded-name" || kind === "todo"} className="py-3">
-              <summary className="cursor-pointer text-sm font-medium">
+            <details key={kind} open={kind === "excluded-name" || kind === "todo"} className="py-4">
+              <summary className="cursor-pointer">
                 {title} <span className="text-muted-foreground">({items.length})</span>
               </summary>
-              <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+              <p className="mt-0.5 text-small text-muted-foreground">{hint}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-small text-muted-foreground">
                 {items.map(({ text }) => (
                   <li key={text}>{text}</li>
                 ))}
@@ -72,7 +71,6 @@ function GapsPanel({ gaps }: { gaps: Gap[] }) {
             </details>
           );
         })}
-      </div>
-    </section>
+    </Rows>
   );
 }

@@ -45,7 +45,7 @@ export function EditJob({ jobId, details }: { jobId: number; details: JobDetails
           <Input id={`${id}-${name}`} name={name} required={name !== "location"} defaultValue={details[name]} />
         </div>
       ))}
-      <label className="flex items-center gap-2 text-sm font-medium">
+      <label className="flex items-center gap-2 text-small">
         <input type="checkbox" name="remote" defaultChecked={details.remote} className="size-4 accent-brand" />
         Remote
       </label>

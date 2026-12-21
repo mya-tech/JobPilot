@@ -52,7 +52,7 @@ export function ScoreButton({ initial, missingKey }: { initial: RunProgress | nu
         <Button variant="outline" disabled aria-describedby="score-key">
           <SparklesIcon aria-hidden /> Score jobs
         </Button>
-        <p id="score-key" className="text-xs text-muted-foreground">
+        <p id="score-key" className="max-w-48 text-right text-xs text-muted-foreground">
           Add {missingKey} to .env.local, then reload
         </p>
       </div>
@@ -68,7 +68,7 @@ export function ScoreButton({ initial, missingKey }: { initial: RunProgress | nu
         {estimate && (
           <AlertDialogContent title={`${jobs(estimate.ai)} ≈ ${formatCost(estimate.cost)}`}>
             <AlertDialogDescription asChild>
-              <div className="mt-2 space-y-2 text-sm text-muted-foreground">
+              <div className="mt-2 space-y-2 text-small text-muted-foreground">
                 {estimate.free > 0 && (
                   <p>Also, {jobs(estimate.free)} with none of your skills: low score, no AI, free.</p>
                 )}

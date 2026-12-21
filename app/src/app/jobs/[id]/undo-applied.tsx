@@ -35,7 +35,7 @@ export function UndoApplied({ jobId }: { jobId: number }) {
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent title="Undo applied?">
-        <AlertDialogDescription className="mt-2 text-sm text-muted-foreground">
+        <AlertDialogDescription className="mt-2 text-small text-muted-foreground">
           Only do this if you didn&apos;t apply. The date and note are removed, and JobPilot may suggest or apply to this
           job again.
         </AlertDialogDescription>

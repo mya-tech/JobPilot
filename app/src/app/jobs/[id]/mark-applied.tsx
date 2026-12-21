@@ -37,7 +37,7 @@ export function MarkApplied({ jobId, today }: { jobId: number; today: string }) 
   }
   return (
     <form onSubmit={save} className="space-y-4">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-small text-muted-foreground">
         For a job you applied to yourself. JobPilot will never apply to it again.
       </p>
       <div className="space-y-1.5">

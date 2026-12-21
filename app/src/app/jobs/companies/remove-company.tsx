@@ -33,7 +33,7 @@ export function RemoveCompany({ id, name }: { id: number; name: string }) {
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent title={`Remove ${name}?`}>
-        <AlertDialogDescription className="mt-2 text-sm text-muted-foreground">
+        <AlertDialogDescription className="mt-2 text-small text-muted-foreground">
           Its board won&apos;t be fetched or discovered again. Jobs already saved from it stay.
         </AlertDialogDescription>
         <AlertDialogFooter>
