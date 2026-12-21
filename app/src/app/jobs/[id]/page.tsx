@@ -101,7 +101,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           )}
         </section>
 
-        {job.fitScore !== null && job.fitDetails && <Fit score={job.fitScore} details={job.fitDetails} />}
+        {job.fitDetails && <Fit jobId={job.id} score={job.fitScore} details={job.fitDetails} />}
 
         {!job.duplicateOfId && (
           <section className="rounded-xl border p-5">

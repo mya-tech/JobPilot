@@ -20,7 +20,10 @@
     "./runs": "./src/runs.ts",
     "./scoring": "./src/scoring/run.ts",
     "./scoring/fit": "./src/scoring/fit.ts",
+    "./scoring/cost": "./src/scoring/cost.ts",
+    "./scoring/providers": "./src/scoring/providers.ts",
     "./scoring/priority": "./src/scoring/priority.ts",
+    "./sources/http": "./src/sources/http.ts",
     "./settings": "./src/settings/store.ts",
     "./settings/schema": "./src/settings/schema.ts",
     "./time": "./src/time.ts"

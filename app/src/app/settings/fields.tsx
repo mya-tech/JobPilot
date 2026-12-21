@@ -139,3 +139,41 @@ export function ListField({ label, hint, error, value, onChange }: FieldProps<st
     </div>
   );
 }
+
+export function TextField({ label, hint, error, value, onChange }: FieldProps<string>) {
+  const id = useId();
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input {...controlProps(id, hint, error)} value={value} onChange={(event) => onChange(event.target.value)} />
+      <Message id={`${id}-message`} hint={hint} error={error} />
+    </div>
+  );
+}
+
+export function SelectField<T extends string>({
+  label,
+  hint,
+  error,
+  value,
+  onChange,
+  options,
+}: FieldProps<T> & { options: Record<T, string> }) {
+  const id = useId();
+  return (
+    <Row id={id} label={label} hint={hint} error={error}>
+      <select
+        {...controlProps(id, hint, error)}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className="h-8 shrink-0 rounded-lg border border-input bg-background px-2 text-sm"
+      >
+        {(Object.keys(options) as T[]).map((option) => (
+          <option key={option} value={option}>
+            {options[option]}
+          </option>
+        ))}
+      </select>
+    </Row>
+  );
+}

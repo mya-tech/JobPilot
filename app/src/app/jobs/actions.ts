@@ -3,9 +3,11 @@
 import { AlreadyAppliedError, markApplied, NothingToUndoError, undoApplied } from "@jobpilot/core/applications";
 import { getDb } from "@jobpilot/core/db";
 import { type AddedJob, addJobByUrl, type JobDetails, updateManualJob } from "@jobpilot/core/jobs/manual";
-import { type FilterChanges, previewFilters, reapplyFilters, reviewJob } from "@jobpilot/core/jobs/review";
+import { type FilterChanges, previewFilters, reapplyFilters, retryScore, reviewJob } from "@jobpilot/core/jobs/review";
 import { KnowledgeError } from "@jobpilot/core/knowledge/full";
 import { estimateScoring, type ScoringEstimate } from "@jobpilot/core/scoring";
+import { UnknownModelError } from "@jobpilot/core/scoring/cost";
+import { HttpError } from "@jobpilot/core/sources/http";
 import { revalidatePath } from "next/cache";
 import { z, ZodError } from "zod";
 
@@ -14,7 +16,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 /** Turns the mistakes I can fix into a message. Anything else is a bug, and is thrown. */
 function toError(error: unknown, invalid: (message: string) => string = (message) => message) {
   if (error instanceof ZodError) return { ok: false as const, error: invalid(error.issues[0]?.message ?? "Invalid") };
-  const expected = [AlreadyAppliedError, NothingToUndoError, KnowledgeError];
+  const expected = [AlreadyAppliedError, NothingToUndoError, KnowledgeError, UnknownModelError];
   if (expected.some((type) => error instanceof type)) {
     return { ok: false as const, error: (error as Error).message };
   }
@@ -78,11 +80,19 @@ export async function applyFilters(): Promise<{ skipped: number; restored: numbe
   return result;
 }
 
-/** Free: only counts, nothing is sent. */
+/** Free: nothing about me or the jobs is sent. */
 export async function getScoringEstimate(): Promise<Result<{ estimate: ScoringEstimate }>> {
   try {
-    return { ok: true, estimate: estimateScoring(getDb()) };
+    return { ok: true, estimate: await estimateScoring(getDb()) };
   } catch (error) {
+    if (error instanceof HttpError) {
+      return { ok: false, error: "OpenRouter's price list couldn't be read. Is the internet connection working?" };
+    }
     return toError(error);
   }
+}
+
+export async function retryJobScore(id: number): Promise<void> {
+  retryScore(getDb(), id);
+  revalidatePath("/", "layout");
 }

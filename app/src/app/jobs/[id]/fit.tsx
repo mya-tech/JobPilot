@@ -1,5 +1,6 @@
 import type { FitDetails } from "@jobpilot/core/scoring/fit";
 import { Badge } from "@/components/badge";
+import { RetryScore } from "./retry-score";
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
@@ -15,7 +16,18 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-export function Fit({ score, details }: { score: number; details: FitDetails }) {
+export function Fit({ jobId, score, details }: { jobId: number; score: number | null; details: FitDetails }) {
+  if (details.method === "failed") {
+    return (
+      <section className="rounded-xl border p-5">
+        <h2 className="text-base font-semibold">Score failed</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The AI gave an unusable answer twice. It isn&apos;t tried again by itself, so it can&apos;t keep costing money.
+        </p>
+        <RetryScore jobId={jobId} />
+      </section>
+    );
+  }
   return (
     <section className="rounded-xl border p-5">
       <h2 className="text-base font-semibold">Fit: {score}/100</h2>

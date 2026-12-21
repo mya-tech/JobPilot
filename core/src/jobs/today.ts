@@ -27,7 +27,7 @@ export function getToday(db: Db, now = new Date()) {
     appliedThisWeek: sent.filter((a) => a.submittedAt && toDateInput(a.submittedAt) >= weekStart).length,
     spentThisMonth: getMonthlySpend(db, now),
     monthlyBudget,
-    unscored: unreviewed.length - scored.length,
+    unscored: unreviewed.filter((job) => job.fitScore === null && job.fitDetails?.method !== "failed").length,
     top: scored.slice(0, TOP),
   };
 }

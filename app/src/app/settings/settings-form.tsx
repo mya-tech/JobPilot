@@ -1,11 +1,16 @@
 "use client";
 
-import { type Settings, type SettingsPatch, settingsSchema } from "@jobpilot/core/settings/schema";
+import {
+  DEFAULT_SCORING_MODELS,
+  type Settings,
+  type SettingsPatch,
+  settingsSchema,
+} from "@jobpilot/core/settings/schema";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { saveSettings } from "./actions";
-import { ListField, NumberField, Section, SwitchField, TimeField } from "./fields";
+import { ListField, NumberField, Section, SelectField, SwitchField, TextField, TimeField } from "./fields";
 
 /** Only what changed, so saving can't undo an edit made elsewhere, e.g. from Claude. */
 function getChanges(saved: Settings, draft: Settings): SettingsPatch {
@@ -110,6 +115,28 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             hint="Scoring stops when it's reached. 0 turns off paid scoring."
             step={0.5}
             {...field("scoring", "monthlyBudget")}
+          />
+        </Section>
+
+        <Section title="AI" description="Used to score jobs. The key goes in .env.local.">
+          <SelectField
+            label="Provider"
+            options={{ openrouter: "OpenRouter", anthropic: "Anthropic" }}
+            {...field("ai", "provider")}
+            // Each provider has its own name for a model, so switching also picks its Haiku.
+            onChange={(provider) =>
+              setDraft((d) => ({ ...d, ai: { provider, scoringModel: DEFAULT_SCORING_MODELS[provider] } }))
+            }
+          />
+          <TextField
+            key={draft.ai.provider}
+            label="Scoring model"
+            hint={
+              draft.ai.provider === "openrouter"
+                ? "As listed on openrouter.ai/models. A cheap, fast model is enough."
+                : "Anthropic's model id. Its price must be in core/src/scoring/cost.ts."
+            }
+            {...field("ai", "scoringModel")}
           />
         </Section>
 

@@ -1,9 +1,8 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { isInternshipTitle } from "../jobs/extract";
 import type { UsableProfile } from "../knowledge/usable";
-import { getCost, SCORING_MODEL } from "./cost";
+import type { Provider } from "./providers";
 
 const ROLE_LEVELS = ["intern", "junior", "intermediate", "senior"] as const;
 /** The highest score of an internship that isn't open to recent graduates. */
@@ -25,10 +24,14 @@ const fitSchema = z.object({
   score: z.number().int().min(0).max(100),
 });
 
-/** What is saved with a score. "precheck" means the AI wasn't asked. */
+/**
+ * What is saved with a score. "precheck" means the AI wasn't asked, and "failed"
+ * that it gave no usable answer, twice. A failed job is only tried again on request.
+ */
 export type FitDetails =
   | ({ method: "ai" } & Omit<z.infer<typeof fitSchema>, "score">)
-  | { method: "precheck"; reasons: string[]; gaps: string[] };
+  | { method: "precheck"; reasons: string[]; gaps: string[] }
+  | { method: "failed"; reasons: []; gaps: [] };
 
 const INSTRUCTIONS = `You score how well a job posting fits one candidate, so they can decide where to apply first.
 
@@ -90,39 +93,33 @@ export function buildJobMessage(
 }
 
 export interface FitResult {
-  /** Paid even when the answer can't be used. */
+  /** Paid even when the answers can't be used. */
   cost: number;
+  /** Null when both tries gave an unusable answer. */
   fit: { score: number; details: FitDetails } | null;
 }
 
-/** API errors, like a wrong key or no credit left, are thrown. */
-export async function askForFit(
-  client: Anthropic,
-  system: string,
-  message: string,
-  title: string,
-): Promise<FitResult> {
-  // Not messages.parse(): it throws on an invalid answer, and the cost would be lost.
-  const response = await client.messages.create({
-    model: SCORING_MODEL,
-    max_tokens: 4000,
-    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: message }],
-    output_config: { effort: "low", format: zodOutputFormat(fitSchema) },
-  });
-  const cost = getCost(response.usage);
-  if (response.stop_reason !== "end_turn") return { cost, fit: null };
+/** Converted once. Limits like "at most 8" become hints, which every provider accepts. */
+const JSON_SCHEMA = zodOutputFormat(fitSchema).schema;
 
-  const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
-  const parsed = fitSchema.safeParse(parseJson(text));
-  if (!parsed.success) return { cost, fit: null };
-  const { score, ...details } = parsed.data;
-  if (isInternshipTitle(title)) details.roleLevel = "intern";
-  const capped = details.roleLevel === "intern" && !details.acceptsRecentGraduates;
-  return {
-    cost,
-    fit: { score: capped ? Math.min(score, INTERNSHIP_MAX_SCORE) : score, details: { method: "ai", ...details } },
-  };
+/** Provider errors, like a wrong key or no credit left, are thrown. */
+export async function askForFit(provider: Provider, system: string, message: string, title: string): Promise<FitResult> {
+  let cost = 0;
+  // One retry: a bad answer is usually a fluke.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answer = await provider.ask(system, message, JSON_SCHEMA);
+    cost += answer.cost;
+    const parsed = answer.complete ? fitSchema.safeParse(parseJson(answer.text)) : null;
+    if (!parsed?.success) continue;
+    const { score, ...details } = parsed.data;
+    if (isInternshipTitle(title)) details.roleLevel = "intern";
+    const capped = details.roleLevel === "intern" && !details.acceptsRecentGraduates;
+    return {
+      cost,
+      fit: { score: capped ? Math.min(score, INTERNSHIP_MAX_SCORE) : score, details: { method: "ai", ...details } },
+    };
+  }
+  return { cost, fit: null };
 }
 
 function parseJson(text: string): unknown {

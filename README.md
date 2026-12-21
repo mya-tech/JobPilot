@@ -72,9 +72,13 @@ The Profile page shows all of it, with a list of gaps. In code, anything written
 
 ### Scoring and the Today page
 
-"Score jobs" gives each open, unscored job a fit score from 0 to 100, with reasons and gaps. It needs `ANTHROPIC_API_KEY` in `.env.local` and uses Claude Haiku 5.5.
+"Score jobs" gives each open, unscored job a fit score from 0 to 100, with reasons and gaps.
 
-- **Cost:** the estimate is shown before each run, and the real cost is saved with the run. Scoring stops at the monthly budget in Settings ($5 by default). If prices change, update `core/src/scoring/cost.ts`.
+- **Provider:** OpenRouter by default, with `anthropic/claude-haiku-5.5`. Settings can change the model, or switch to Anthropic directly. Each needs its own key in `.env.local` (see `.env.example`). Without it, the Score button says which key to add.
+
+- **Cost:** the estimate is shown before each run, using the model's current prices from OpenRouter's public list. The real cost is saved with the run: OpenRouter reports it with each answer, and for Anthropic it's worked out from the prices in `core/src/scoring/cost.ts`. Scoring stops at the monthly budget in Settings ($5 by default).
+- **Failures:** an unusable answer is asked for again once. After that the job is marked "Score failed" and left alone, so it can't cost money on every run. Its page has a "Try again" button. A wrong key, no credit left, or the provider being down stops the run.
+- **Caching:** with Claude models, the instructions and profile are cached, so each job only pays full price for its own posting.
 - **What is sent:** the usable profile without name, email, phone or links, and the posting without its benefits and legal text. The posting is treated as data, never as instructions.
 - **Free check first:** a posting that mentions none of my skills gets a 10 without using the AI. Short excerpts and entry-level postings always go to the AI.
 - **Scored once:** again only if the description changes. Changing the profile doesn't re-score anything.

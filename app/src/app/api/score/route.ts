@@ -1,7 +1,9 @@
 import { getDb } from "@jobpilot/core/db";
 import { KnowledgeError } from "@jobpilot/core/knowledge/full";
 import { getRunProgress, RunAlreadyRunningError } from "@jobpilot/core/runs";
-import { MissingKeyError, runScoring } from "@jobpilot/core/scoring";
+import { runScoring } from "@jobpilot/core/scoring";
+import { UnknownModelError } from "@jobpilot/core/scoring/cost";
+import { MissingKeyError } from "@jobpilot/core/scoring/providers";
 
 /** Progress of the running scoring, or null. */
 export function GET() {
@@ -17,7 +19,7 @@ export async function POST(request: Request) {
   try {
     return Response.json(await runScoring(getDb()));
   } catch (error) {
-    const expected = [RunAlreadyRunningError, MissingKeyError, KnowledgeError];
+    const expected = [RunAlreadyRunningError, MissingKeyError, KnowledgeError, UnknownModelError];
     if (!expected.some((type) => error instanceof type)) throw error;
     return Response.json({ error: (error as Error).message }, { status: 409 });
   }

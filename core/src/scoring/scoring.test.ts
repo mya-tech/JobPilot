@@ -1,4 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { markApplied } from "../applications/manual";
@@ -6,6 +5,7 @@ import type { Db } from "../db/client";
 import { companies, jobs, runs } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import { getJob, listJobs } from "../jobs/list";
+import { retryScore } from "../jobs/review";
 import { getToday } from "../jobs/today";
 import { profileSchema } from "../knowledge/schema";
 import { toUsableProfile } from "../knowledge/usable";
@@ -18,6 +18,7 @@ import { cleanDescription, hashDescription } from "./description";
 import { buildJobMessage, buildSystemPrompt } from "./fit";
 import { findSkills, isWorthScoring } from "./precheck";
 import { getPriority, getTier } from "./priority";
+import { createProvider, getMissingKey, MissingKeyError, type Provider } from "./providers";
 import { estimateScoring, getLastScoring, runScoring } from "./run";
 
 // The committed example, never my real data.
@@ -34,46 +35,65 @@ const FIT = {
   acceptsRecentGraduates: true,
   score: 80,
 };
-const USAGE = {
-  input_tokens: 1000,
-  output_tokens: 500,
-  cache_creation_input_tokens: 0,
-  cache_read_input_tokens: 2000,
-};
-/** 1000 × $0.10 + 2000 × $0.01 + 500 × $0.50, per million. */
+/** What OpenRouter says one answer cost. */
 const COST = 0.00037;
+const MODELS = {
+  data: [
+    {
+      id: "anthropic/claude-haiku-5.5",
+      pricing: { prompt: "0.0000001", completion: "0.0000005", input_cache_read: "0.00000001", input_cache_write: "0.000000125" },
+    },
+    { id: "openai/gpt-9-mini", pricing: { prompt: "0.0000002", completion: "0.000001" } },
+    // Routers have no fixed price. Their "-1" must not break the other models.
+    { id: "openrouter/auto", pricing: { prompt: "-1", completion: "-1" } },
+  ],
+};
 
 let db: Db;
-/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw request bodies */
-let requests: any[];
-let respond: () => Response;
+/* eslint-disable @typescript-eslint/no-explicit-any -- raw request bodies */
+let requests: { url: string; headers: Headers; body: any }[];
+/** The next answer: JSON for the fit, or a whole response to send as it is. */
+let reply: () => { text: string; finish?: string } | Response;
 
-const answer = (fit: unknown, stopReason = "end_turn") =>
-  Response.json({
-    id: "msg_1",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-5-5",
-    content: [{ type: "text", text: typeof fit === "string" ? fit : JSON.stringify(fit) }],
-    stop_reason: stopReason,
-    usage: USAGE,
+const fit = (values: object = {}) => ({ text: JSON.stringify({ ...FIT, ...values }) });
+
+/** Answers like OpenRouter, its model list, and Anthropic. Nothing leaves the computer. */
+const fakeFetch: typeof fetch = async (input, init) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url === "https://openrouter.ai/api/v1/models") return Response.json(MODELS);
+  requests.push({ url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+  const next = reply();
+  if (next instanceof Response) return next;
+  if (url.startsWith("https://api.anthropic.com/")) {
+    return Response.json({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: "claude-haiku-5-5",
+      content: [{ type: "text", text: next.text }],
+      stop_reason: next.finish ?? "end_turn",
+      // 1000 × $0.10 + 2000 × $0.01 + 500 × $0.50 per million = COST.
+      usage: { input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 0, cache_read_input_tokens: 2000 },
+    });
+  }
+  return Response.json({
+    id: "gen-1",
+    choices: [{ finish_reason: next.finish ?? "stop", message: { role: "assistant", content: next.text } }],
+    usage: { prompt_tokens: 3000, completion_tokens: 500, prompt_tokens_details: { cached_tokens: 2000 }, cost: COST },
   });
+};
 
-// The real SDK with a fake network, so the requests are exactly what would be sent.
-const client = new Anthropic({
-  apiKey: "test",
-  maxRetries: 0,
-  fetch: async (_url, init) => {
-    requests.push(JSON.parse(String(init?.body)));
-    return respond();
-  },
-});
-const score = () => runScoring(db, client, profile);
+const openRouter = (model = "anthropic/claude-haiku-5.5") =>
+  createProvider({ provider: "openrouter", scoringModel: model }, { fetchFn: fakeFetch, retryDelayMs: 0 });
+const score = async (provider?: Provider) => runScoring(db, provider ?? (await openRouter()), profile);
+const estimate = () => estimateScoring(db, profile, fakeFetch);
 
 beforeEach(() => {
   db = createTestDb();
   requests = [];
-  respond = () => answer(FIT);
+  reply = () => fit();
+  process.env.OPENROUTER_API_KEY = "test-openrouter";
+  process.env.ANTHROPIC_API_KEY = "test-anthropic";
 });
 
 const REACT_JOB = `We need someone who knows React and TypeScript. ${"Build features. ".repeat(100)}`;
@@ -100,7 +120,7 @@ function addJob(values: Partial<typeof jobs.$inferInsert> = {}): number {
 describe("pre-check", () => {
   it("gives a low score without calling the AI when no skill matches", async () => {
     const id = addJob({ descriptionText: OTHER_JOB });
-    expect(estimateScoring(db, profile)).toMatchObject({ ai: 0, free: 1, cost: 0 });
+    expect(await estimate()).toMatchObject({ ai: 0, free: 1, cost: 0 });
     expect(await score()).toMatchObject({ ai: 0, free: 1, cost: 0 });
     expect(requests).toEqual([]);
     expect(getJob(db, id)).toMatchObject({ fitScore: 10, fitDetails: { method: "precheck" } });
@@ -144,7 +164,7 @@ describe("what gets scored", () => {
     edit({ descriptionText: `${REACT_JOB}  \n`, location: "Montréal" });
     expect(await score()).toMatchObject({ total: 0 });
 
-    respond = () => answer({ ...FIT, score: 40 });
+    reply = () => fit({ score: 40 });
     edit({ descriptionText: `${REACT_JOB} Kubernetes is a must.` });
     expect(await score()).toMatchObject({ total: 1 });
     expect(getJob(db, id)?.fitScore).toBe(40);
@@ -153,17 +173,67 @@ describe("what gets scored", () => {
 });
 
 describe("the request", () => {
-  it("caches the profile, sends one posting, and no contact details", async () => {
+  it("goes to OpenRouter by default, with the profile cached and no contact details", async () => {
     addJob();
     addJob();
+    expect(DEFAULT_SETTINGS.ai).toEqual({ provider: "openrouter", scoringModel: "anthropic/claude-haiku-5.5" });
     await score();
-    expect(requests[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
-    expect(requests[0].system).toHaveLength(1);
-    expect(requests[0].system[0].cache_control).toEqual({ type: "ephemeral" });
-    expect(requests[0].system).toEqual(requests[1].system);
+
+    const [first, second] = requests;
+    expect(first?.url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(first?.headers.get("authorization")).toBe("Bearer test-openrouter");
+    expect(first?.headers.get("http-referer")).toBeTruthy();
+    expect(first?.headers.get("x-title")).toBe("JobPilot");
+    expect(first?.body).toMatchObject({
+      model: "anthropic/claude-haiku-5.5",
+      reasoning: { effort: "low" },
+      provider: { require_parameters: true },
+      response_format: { type: "json_schema", json_schema: { name: "fit", strict: true } },
+    });
+    const [system, user] = first?.body.messages;
+    expect(system.content[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(user.content).toContain("<job_posting>");
+    expect(second?.body.messages[0]).toEqual(system);
+
     const sent = JSON.stringify(requests);
     const { name, email, phone } = profile.basics;
     for (const value of [name, email, phone]) expect(value && sent.includes(value)).toBeFalsy();
+  });
+
+  it("only asks for caching and reasoning with Claude models", async () => {
+    addJob();
+    await score(await openRouter("openai/gpt-9-mini"));
+    const body = requests[0]?.body;
+    expect(body.messages[0].content[0].cache_control).toBeUndefined();
+    expect(body.reasoning).toBeUndefined();
+  });
+
+  it("still works with Anthropic directly", async () => {
+    addJob();
+    const anthropic = await createProvider(
+      { provider: "anthropic", scoringModel: "claude-haiku-5-5" },
+      { fetchFn: fakeFetch },
+    );
+    expect(await score(anthropic)).toMatchObject({ ai: 1, cost: expect.closeTo(COST, 8) });
+    expect(requests[0]?.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(requests[0]?.body).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
+    expect(requests[0]?.body.system[0].cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("names the missing key instead of failing", async () => {
+    process.env.OPENROUTER_API_KEY = "";
+    addJob();
+    expect(getMissingKey(DEFAULT_SETTINGS.ai)).toBe("OPENROUTER_API_KEY");
+    expect((await estimate()).missingKey).toBe("OPENROUTER_API_KEY");
+    await expect(openRouter()).rejects.toThrow(MissingKeyError);
+    expect(getMissingKey({ provider: "anthropic", scoringModel: "claude-haiku-5-5" })).toBeNull();
+  });
+
+  it("refuses a model OpenRouter doesn't have, and a model id for the wrong provider", async () => {
+    await expect(openRouter("anthropic/claude-made-up")).rejects.toThrow("no model called");
+    await expect(openRouter("openrouter/auto")).rejects.toThrow("no fixed price");
+    expect(() => updateSettings(db, { ai: { provider: "anthropic" } }, "ui")).toThrow("Not a Anthropic model id");
+    updateSettings(db, { ai: { provider: "anthropic", scoringModel: "claude-haiku-5-5" } }, "ui");
   });
 
   it("never contains excluded items", () => {
@@ -192,32 +262,48 @@ describe("the answer", () => {
   });
 
   it.each([
-    ["invalid JSON", "not json", "end_turn"],
-    ["a score above 100", { ...FIT, score: 400 }, "end_turn"],
-    ["a missing field", { score: 80 }, "end_turn"],
-    ["a refusal", "", "refusal"],
-    ["a cut-off answer", FIT, "max_tokens"],
-  ])("is rejected but still counted as spent: %s", async (_name, fit, stopReason) => {
+    ["invalid JSON", { text: "not json" }],
+    ["a score above 100", fit({ score: 400 })],
+    ["a missing field", { text: JSON.stringify({ score: 80 }) }],
+    ["a filtered answer", { text: "", finish: "content_filter" }],
+    ["a cut-off answer", { ...fit(), finish: "length" }],
+  ])("is tried once more, then marked as failed, and both are paid: %s", async (_name, bad) => {
     const id = addJob();
-    respond = () => answer(fit, stopReason);
-    expect(await score()).toMatchObject({ ai: 0, failed: 1, cost: expect.closeTo(COST, 8) });
-    expect(getJob(db, id)).toMatchObject({ fitScore: null, scoredHash: null });
+    reply = () => bad;
+    expect(await score()).toMatchObject({ ai: 0, failed: 1, cost: expect.closeTo(2 * COST, 8) });
+    expect(requests).toHaveLength(2);
+    expect(getJob(db, id)).toMatchObject({ fitScore: null, fitDetails: { method: "failed" } });
+
+    // Not tried again by itself, so it can't cost money on every run.
+    expect(await score()).toMatchObject({ total: 0 });
+    retryScore(db, id);
+    reply = () => fit();
+    expect(await score()).toMatchObject({ ai: 1 });
+    expect(getJob(db, id)?.fitScore).toBe(80);
+  });
+
+  it("uses the second answer when the first is unusable", async () => {
+    const id = addJob();
+    const answers = [{ text: "{" }, fit({ score: 66 })];
+    reply = () => answers.shift()!;
+    expect(await score()).toMatchObject({ ai: 1, failed: 0 });
+    expect(getJob(db, id)?.fitScore).toBe(66);
   });
 
   it("caps internships, unless recent graduates can apply", async () => {
     const id = addJob();
-    respond = () => answer({ ...FIT, roleLevel: "intern", acceptsRecentGraduates: false });
+    reply = () => fit({ roleLevel: "intern", acceptsRecentGraduates: false });
     await score();
     expect(getJob(db, id)?.fitScore).toBe(25);
 
     // The title is enough, whatever the AI calls it.
     const titled = addJob({ title: "Software Engineer, Intern" });
-    respond = () => answer({ ...FIT, acceptsRecentGraduates: false });
+    reply = () => fit({ acceptsRecentGraduates: false });
     await score();
     expect(getJob(db, titled)?.fitScore).toBe(25);
 
     const open = addJob();
-    respond = () => answer({ ...FIT, roleLevel: "intern", acceptsRecentGraduates: true });
+    reply = () => fit({ roleLevel: "intern", acceptsRecentGraduates: true });
     await score();
     expect(getJob(db, open)?.fitScore).toBe(80);
     expect(listJobs(db, { internship: true })).toHaveLength(3);
@@ -229,12 +315,14 @@ describe("cost and budget", () => {
   it("saves the real cost and adds it up for the month", async () => {
     addJob();
     addJob();
-    const estimate = estimateScoring(db, profile);
-    expect(estimate).toMatchObject({ ai: 2, spent: 0, budget: 5 });
-    expect(estimate.cost).toBeGreaterThan(0);
+    const estimated = await estimate();
+    expect(estimated).toMatchObject({ ai: 2, spent: 0, budget: 5, missingKey: null });
+    // About 3,000 tokens a job at Haiku's prices.
+    expect(estimated.cost).toBeGreaterThan(0.0001);
+    expect(estimated.cost).toBeLessThan(0.01);
     const stats = await score();
     expect(stats.cost).toBeCloseTo(2 * COST, 8);
-    expect(getLastScoring(db)).toMatchObject({ cost: stats.cost, estimatedCost: estimate.cost });
+    expect(getLastScoring(db)).toMatchObject({ cost: stats.cost, estimatedCost: estimated.cost });
     expect(getMonthlySpend(db)).toBeCloseTo(2 * COST, 8);
   });
 
@@ -248,7 +336,7 @@ describe("cost and budget", () => {
 
   it("stops when the monthly budget is reached, and continues when it's raised", async () => {
     for (let i = 0; i < 10; i++) addJob();
-    const perJob = estimateScoring(db, profile).cost / 10;
+    const perJob = (await estimate()).cost / 10;
     const budget = perJob * 3;
     updateSettings(db, { scoring: { monthlyBudget: budget } }, "ui");
     const stats = await score();
@@ -269,12 +357,28 @@ describe("cost and budget", () => {
     expect(requests).toEqual([]);
   });
 
-  it("stops at the first API error instead of trying every job", async () => {
+  it.each([
+    [401, "OpenRouter refused the API key"],
+    [402, "Your OpenRouter account has no credit left"],
+  ])("stops at the first %i instead of trying every job", async (status, message) => {
     for (let i = 0; i < 5; i++) addJob();
-    respond = () => Response.json({ type: "error", error: { type: "authentication_error", message: "x" } }, { status: 401 });
-    expect(await score()).toMatchObject({ ai: 0, stopped: "Anthropic refused the API key" });
+    reply = () => Response.json({ error: { code: status, message: "x" } }, { status });
+    expect(await score()).toMatchObject({ ai: 0, stopped: message });
     expect(requests).toHaveLength(1);
     expect(getRunProgress(db, "score")).toBeNull();
+  });
+
+  it("notices an error sent with a 200", async () => {
+    addJob();
+    reply = () => Response.json({ error: { code: 502, message: "Provider returned error" } });
+    expect(await score()).toMatchObject({ ai: 0, stopped: expect.stringContaining("Provider returned error") });
+  });
+
+  it("waits and retries when OpenRouter is busy", async () => {
+    addJob();
+    const answers = [Response.json({ error: { code: 429, message: "slow down" } }, { status: 429 }), fit()];
+    reply = () => answers.shift()!;
+    expect(await score()).toMatchObject({ ai: 1, stopped: null });
   });
 
   it("doesn't start twice", async () => {

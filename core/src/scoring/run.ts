@@ -1,15 +1,14 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { and, desc, eq, inArray, isNull, ne, notExists } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { applications, companies, jobs, runs } from "../db/schema";
-import { getEnv } from "../env";
 import { getUsableProfile, type UsableProfile } from "../knowledge/usable";
 import { STALE_AFTER_MS, startRun } from "../runs";
 import { getSettings } from "../settings/store";
-import { estimateCacheCost, estimateJobCost, getMonthlySpend } from "./cost";
+import { estimateCacheCost, estimateJobCost, getAnthropicPrices, getOpenRouterPrices, getMonthlySpend, type Prices } from "./cost";
 import { cleanDescription, hashDescription } from "./description";
 import { askForFit, buildJobMessage, buildSystemPrompt, type FitDetails } from "./fit";
 import { isWorthScoring } from "./precheck";
+import { createProvider, getMissingKey, type Provider, ProviderError } from "./providers";
 import { getPriority, getTier } from "./priority";
 
 const CONCURRENCY = 4;
@@ -25,8 +24,9 @@ export interface ScoringEstimate {
   cost: number;
   spent: number;
   budget: number;
-  /** False when ANTHROPIC_API_KEY is missing. */
-  hasKey: boolean;
+  /** The key to add to .env.local, if it's missing. */
+  missingKey: string | null;
+  model: string;
 }
 
 export interface ScoringStats {
@@ -34,7 +34,7 @@ export interface ScoringStats {
   done: number;
   ai: number;
   free: number;
-  /** Paid for, but the answer couldn't be used. Tried again in the next run. */
+  /** Paid for, but both answers were unusable. Marked "score failed". */
   failed: number;
   estimatedCost: number;
   /** US dollars, from the token counts the API returns. */
@@ -77,7 +77,7 @@ const getBoosts = (db: Db) =>
       .map(({ key, boost }) => [key, boost]),
   );
 
-function plan(db: Db, profile: UsableProfile) {
+function plan(db: Db, profile: UsableProfile, prices: Prices) {
   const system = buildSystemPrompt(profile);
   const free: Job[] = [];
   const ai: { job: Job; message: string; estimate: number }[] = [];
@@ -89,40 +89,37 @@ function plan(db: Db, profile: UsableProfile) {
       continue;
     }
     const message = buildJobMessage(job, description);
-    ai.push({ job, message, estimate: estimateJobCost(system, message) });
+    ai.push({ job, message, estimate: estimateJobCost(system, message, prices) });
   }
-  const cost = ai.length === 0 ? 0 : ai.reduce((sum, { estimate }) => sum + estimate, estimateCacheCost(system));
+  const cost = ai.length === 0 ? 0 : ai.reduce((sum, { estimate }) => sum + estimate, estimateCacheCost(system, prices));
   return { system, free, ai, cost };
 }
 
-/** Free: nothing is sent anywhere. */
-export function estimateScoring(db: Db, profile = getUsableProfile()): ScoringEstimate {
-  const { ai, free, cost } = plan(db, profile);
+/**
+ * Free: nothing about me or the jobs is sent anywhere. For OpenRouter, the
+ * model's prices are read from its public model list.
+ */
+export async function estimateScoring(
+  db: Db,
+  profile = getUsableProfile(),
+  fetchFn?: typeof fetch,
+): Promise<ScoringEstimate> {
+  const { ai: settings, scoring } = getSettings(db);
+  const prices =
+    settings.provider === "openrouter"
+      ? await getOpenRouterPrices(settings.scoringModel, { fetchFn })
+      : getAnthropicPrices(settings.scoringModel);
+  const { ai, free, cost } = plan(db, profile, prices);
   return {
     ai: ai.length,
     free: free.length,
     cost,
     spent: getMonthlySpend(db),
-    budget: getSettings(db).scoring.monthlyBudget,
-    hasKey: getEnv("ANTHROPIC_API_KEY") !== undefined,
+    budget: scoring.monthlyBudget,
+    missingKey: getMissingKey(settings),
+    model: settings.scoringModel,
   };
 }
-
-export class MissingKeyError extends Error {}
-
-function createClient() {
-  const apiKey = getEnv("ANTHROPIC_API_KEY");
-  if (!apiKey) throw new MissingKeyError("Add ANTHROPIC_API_KEY to .env.local to score jobs");
-  return new Anthropic({ apiKey, authToken: null, maxRetries: 4, timeout: 60_000 });
-}
-
-const describeApiError = (error: unknown) => {
-  if (error instanceof Anthropic.AuthenticationError) return "Anthropic refused the API key";
-  if (error instanceof Anthropic.RateLimitError) return "Anthropic's rate limit was reached. Try again later";
-  if (error instanceof Anthropic.APIConnectionError) return "Anthropic couldn't be reached";
-  if (error instanceof Anthropic.APIError) return `Anthropic answered with an error: ${error.message}`;
-  return null;
-};
 
 /**
  * Scores every job that needs it. Each score and its cost are saved right away, so
@@ -130,11 +127,12 @@ const describeApiError = (error: unknown) => {
  */
 export async function runScoring(
   db: Db,
-  client: Anthropic = createClient(),
+  given?: Provider,
   profile: UsableProfile = getUsableProfile(),
 ): Promise<ScoringStats> {
+  const provider = given ?? (await createProvider(getSettings(db).ai));
   const startedAt = Date.now();
-  const { system, free, ai: queue, cost: estimatedCost } = plan(db, profile);
+  const { system, free, ai: queue, cost: estimatedCost } = plan(db, profile, provider.prices);
   const { monthlyBudget } = getSettings(db).scoring;
   const spentBefore = getMonthlySpend(db);
   const stats: ScoringStats = {
@@ -150,7 +148,7 @@ export async function runScoring(
   const runId = startRun(db, "score", stats);
   const saveRun = (values: Partial<typeof runs.$inferInsert> = {}) =>
     db.update(runs).set({ ...values, stats }).where(eq(runs.id, runId)).run();
-  const saveScore = (job: Job, fitScore: number, fitDetails: FitDetails) =>
+  const saveScore = (job: Job, fitScore: number | null, fitDetails: FitDetails) =>
     db
       .update(jobs)
       .set({ fitScore, fitDetails, scoredHash: hashDescription(job.descriptionText) })
@@ -174,21 +172,22 @@ export async function runScoring(
     queue.shift();
     pending += next.estimate;
     try {
-      const { cost, fit } = await askForFit(client, system, next.message, next.job.title);
+      const { cost, fit } = await askForFit(provider, system, next.message, next.job.title);
       stats.cost += cost;
       if (fit) {
         saveScore(next.job, fit.score, fit.details);
         stats.ai++;
       } else {
+        saveScore(next.job, null, { method: "failed", reasons: [], gaps: [] });
         stats.failed++;
       }
       stats.done++;
       saveRun();
     } catch (error) {
-      // The SDK already retried, so the other jobs would fail the same way.
-      const problem = describeApiError(error);
-      stats.stopped ??= problem ?? "Something unexpected went wrong";
-      if (!problem) throw error;
+      // Already retried, so the other jobs would fail the same way.
+      const expected = error instanceof ProviderError;
+      stats.stopped ??= expected ? error.message : "Something unexpected went wrong";
+      if (!expected) throw error;
       return false;
     } finally {
       pending -= next.estimate;

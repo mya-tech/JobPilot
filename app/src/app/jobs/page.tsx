@@ -4,6 +4,8 @@ import { JOB_STATUSES } from "@jobpilot/core/db/schema";
 import { countAdzunaCalls, getFetchWarnings } from "@jobpilot/core/fetch";
 import { listJobs } from "@jobpilot/core/jobs";
 import { getRunProgress } from "@jobpilot/core/runs";
+import { getMissingKey } from "@jobpilot/core/scoring/providers";
+import { getSettings } from "@jobpilot/core/settings";
 import { formatAge, formatDate } from "@jobpilot/core/time";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -61,7 +63,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       actions={
         <div className="flex flex-wrap gap-2">
           <ReapplyFilters />
-          <ScoreButton initial={getRunProgress(db, "score")} />
+          <ScoreButton initial={getRunProgress(db, "score")} missingKey={getMissingKey(getSettings(db).ai)} />
           <FetchButton initial={getRunProgress(db, "fetch")} />
         </div>
       }

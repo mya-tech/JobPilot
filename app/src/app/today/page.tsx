@@ -1,6 +1,8 @@
 import { getDb } from "@jobpilot/core/db";
 import type { ListedJob } from "@jobpilot/core/jobs";
 import { getRunProgress } from "@jobpilot/core/runs";
+import { getMissingKey } from "@jobpilot/core/scoring/providers";
+import { getSettings } from "@jobpilot/core/settings";
 import { getLastScoring } from "@jobpilot/core/scoring";
 import { formatAge } from "@jobpilot/core/time";
 import { getToday } from "@jobpilot/core/today";
@@ -81,7 +83,7 @@ export default function TodayPage() {
     <Page
       title="Today"
       description="The best jobs you haven't reviewed yet."
-      actions={<ScoreButton initial={getRunProgress(db, "score")} />}
+      actions={<ScoreButton initial={getRunProgress(db, "score")} missingKey={getMissingKey(getSettings(db).ai)} />}
     >
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="New 🔴 jobs" value={today.newPriority} />

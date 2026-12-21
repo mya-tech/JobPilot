@@ -7,6 +7,13 @@ const weight = number().min(0).max(2);
 const hours = number().int().positive();
 const count = number().int().min(0).max(1000);
 
+export const AI_PROVIDERS = ["openrouter", "anthropic"] as const;
+/** Claude Haiku 5.5 under each provider's own name for it. */
+export const DEFAULT_SCORING_MODELS = {
+  openrouter: "anthropic/claude-haiku-5.5",
+  anthropic: "claude-haiku-5-5",
+} as const;
+
 const sections = {
   filters: z.object({
     titles: keywordList.min(1, "Add at least one"),
@@ -19,6 +26,11 @@ const sections = {
     minFitScore: score,
     /** US dollars per calendar month in Toronto. Scoring stops when it's reached. */
     monthlyBudget: number().min(0).max(1000),
+  }),
+  ai: z.object({
+    provider: z.enum(AI_PROVIDERS),
+    /** The model id as the provider spells it. */
+    scoringModel: z.string().trim().min(1, "Enter a model id").max(200),
   }),
   /** Each limit is the maximum age, in hours, of a job in that tier. */
   freshness: z.object({
@@ -69,6 +81,14 @@ export const settingsSchema = z.object(sections).superRefine((s, ctx) => {
       message: "Must be higher than the Important limit",
     });
   }
+  // OpenRouter ids have the maker in front, "anthropic/claude-haiku-5.5". Anthropic's don't.
+  if (s.ai.scoringModel.includes("/") !== (s.ai.provider === "openrouter")) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["ai", "scoringModel"],
+      message: `Not a ${s.ai.provider === "openrouter" ? "OpenRouter" : "Anthropic"} model id, e.g. ${DEFAULT_SCORING_MODELS[s.ai.provider]}`,
+    });
+  }
   if (s.caps.hardMax < s.caps.dailyCap) {
     ctx.addIssue({
       code: "custom",
@@ -83,6 +103,7 @@ export const settingsPatchSchema = z
   .strictObject({
     filters: sections.filters.partial().strict(),
     scoring: sections.scoring.partial().strict(),
+    ai: sections.ai.partial().strict(),
     freshness: sections.freshness.partial().strict(),
     caps: sections.caps.partial().strict(),
     sources: sections.sources.partial().strict(),
@@ -135,6 +156,7 @@ export const DEFAULT_SETTINGS: Settings = {
     skipAboveYears: 5,
   },
   scoring: { minFitScore: 60, monthlyBudget: 5 },
+  ai: { provider: "openrouter", scoringModel: DEFAULT_SCORING_MODELS.openrouter },
   freshness: {
     priorityMaxHours: 24,
     importantMaxHours: 48,

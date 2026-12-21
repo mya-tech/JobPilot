@@ -76,6 +76,13 @@ export function reapplyFilters(
   );
 }
 
+/** Lets the next scoring run try a job whose score failed. */
+export function retryScore(db: Db, id: number): void {
+  const job = db.select({ fitDetails: jobs.fitDetails }).from(jobs).where(eq(jobs.id, id)).get();
+  if (job?.fitDetails?.method !== "failed") return;
+  db.update(jobs).set({ fitDetails: null, scoredHash: null }).where(eq(jobs.id, id)).run();
+}
+
 /** My own decision about a job. "new" takes it back. */
 export function reviewJob(db: Db, id: number, status: "new" | "shortlisted" | "skipped"): void {
   const { changes } = db.update(jobs).set({ status }).where(eq(jobs.id, id)).run();
