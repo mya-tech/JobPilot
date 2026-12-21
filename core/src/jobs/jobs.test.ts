@@ -111,6 +111,12 @@ describe("isSameJob", () => {
     expect(isSameJob(job("Web Developer", "Remote - Canada"), job("Web Developer", "Canada"))).toBe(true);
   });
 
+  it("knows North York and East York are in Toronto", () => {
+    expect(isSameJob(job("AI Engineer", "East York, Toronto, Ontario, Canada"), job("AI Engineer", "North York, Ontario"))).toBe(
+      true,
+    );
+  });
+
   it.each([
     ["another level", job("Senior Software Engineer, Cloud Data Platform Team")],
     ["another team", job("Software Engineer, Payments")],

@@ -113,6 +113,7 @@ describe("runFetch", () => {
       rescoreJobIds: [],
       newBySource: { greenhouse: 2, lever: 1, ashby: 1 },
       discovered: [],
+      fromCareerPages: 0,
       tooOld: 0,
       errors: 0,
       adzunaCalls: 0,

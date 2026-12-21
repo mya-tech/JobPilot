@@ -92,6 +92,11 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
               Boards found and added to the watchlist: {lastFetch.discovered?.join(", ")}
             </p>
           )}
+          {(lastFetch.fromCareerPages ?? 0) > 0 && (
+            <p className="mt-2 text-muted-foreground">
+              Full descriptions read from careers pages: {lastFetch.fromCareerPages}
+            </p>
+          )}
           <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
             {warnings.map((warning) => (
               <li key={warning}>{warning}</li>

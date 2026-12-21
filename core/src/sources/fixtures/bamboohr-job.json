@@ -1,0 +1,17 @@
+{
+  "meta": {},
+  "result": {
+    "jobOpening": {
+      "jobOpeningShareUrl": "https://acme.bamboohr.com/careers/533",
+      "jobOpeningName": "Junior Software Developer",
+      "jobOpeningStatus": "Open",
+      "employmentStatusLabel": "Full-Time",
+      "location": { "city": "Toronto", "state": "Ontario", "postalCode": "M5V 1A1", "addressCountry": "Canada" },
+      "atsLocation": { "country": null, "countryId": null, "state": null, "city": null },
+      "description": "<p><strong>About us</strong></p><p>We build video tools.</p><ul><li>1 year of experience with Python</li></ul>",
+      "datePosted": "2026-11-26",
+      "locationType": "1"
+    },
+    "formFields": {}
+  }
+}

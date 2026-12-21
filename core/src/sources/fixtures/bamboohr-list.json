@@ -1,0 +1,23 @@
+{
+  "meta": { "totalCount": 2 },
+  "result": [
+    {
+      "id": "533",
+      "jobOpeningName": "Junior Software Developer",
+      "departmentLabel": "Engineering",
+      "employmentStatusLabel": "Full-Time",
+      "location": { "city": "Toronto", "state": "Ontario" },
+      "atsLocation": { "country": null, "state": null, "province": null, "city": null },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "534",
+      "jobOpeningName": "Account Executive",
+      "location": { "city": "London", "state": "Greater London" },
+      "atsLocation": { "country": null, "state": null, "province": null, "city": null },
+      "isRemote": null,
+      "locationType": "0"
+    }
+  ]
+}

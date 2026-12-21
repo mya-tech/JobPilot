@@ -12,6 +12,7 @@
     "./fetch/discover": "./src/fetch/discover.ts",
     "./jobs": "./src/jobs/list.ts",
     "./jobs/manual": "./src/jobs/manual.ts",
+    "./jobs/full": "./src/jobs/full.ts",
     "./knowledge": "./src/knowledge/usable.ts",
     "./knowledge/full": "./src/knowledge/load.ts",
     "./knowledge/gaps": "./src/knowledge/gaps.ts",

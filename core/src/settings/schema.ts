@@ -66,6 +66,8 @@ const sections = {
     adzunaEnabled: z.boolean(),
     /** Adzuna plans limit the number of calls, and the trial has very few. */
     adzunaMaxCallsPerRun: number().int().min(1).max(100),
+    /** Companies whose own board is looked for in one fetch. 0 turns the search off. */
+    maxBoardSearchesPerFetch: number().int().min(0).max(100),
   }),
   autoSubmit: z.object({
     greenhouse: z.boolean(),
@@ -205,7 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
     lowWeight: 0.5,
   },
   caps: { dailyCap: 20, overrideMinScore: 85, hardMax: 30, maxPerCompanyPer7Days: 3 },
-  sources: { adzunaEnabled: true, adzunaMaxCallsPerRun: 5 },
+  sources: { adzunaEnabled: true, adzunaMaxCallsPerRun: 5, maxBoardSearchesPerFetch: 20 },
   autoSubmit: { greenhouse: false, lever: false, ashby: false },
   emails: { digestTime: "08:00", instantEnabled: true, instantMinScore: 85 },
 };

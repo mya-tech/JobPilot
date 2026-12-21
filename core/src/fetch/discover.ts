@@ -1,26 +1,19 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { boardSearches, companies, jobs } from "../db/schema";
+import { BOARD_ATS, boardSearches, companies, jobs } from "../db/schema";
 import { isLikelySameJob } from "../jobs/dedupe";
 import { linkPair, saveJobs } from "../jobs/save";
-import type { Settings } from "../settings/schema";
-import { ADAPTERS } from "../sources";
-import { getJson, type HttpOptions } from "../sources/http";
-import type { NormalizedJob } from "../sources/normalize";
+import { DEFAULT_SETTINGS, type Settings } from "../settings/schema";
+import { BOARD_PAGES } from "../sources";
+import { loadJobs, openBoard } from "../sources/board";
+import type { HttpOptions } from "../sources/http";
 import { toCompanyKey } from "../text";
 
 /**
  * Workday isn't tried: its site names ("search", "Capital_One") can't be guessed,
  * and guessing gets refused requests that look like a bot.
  */
-const PROBED = ["greenhouse", "lever", "ashby"] as const;
-const BOARD_PAGES: Record<(typeof PROBED)[number], (slug: string) => string> = {
-  greenhouse: (slug) => `https://job-boards.greenhouse.io/${slug}`,
-  lever: (slug) => `https://jobs.lever.co/${slug}`,
-  ashby: (slug) => `https://jobs.ashbyhq.com/${slug}`,
-};
-/** Keeps a fetch short. The rest wait for the next fetch. */
-export const MAX_SEARCHES_PER_FETCH = 15;
+const PROBED = BOARD_ATS;
 export const RETRY_NOT_FOUND_AFTER_MS = 30 * 24 * 3_600_000;
 
 /** Words that say little about which company it is. */
@@ -54,7 +47,7 @@ interface Group {
 }
 
 /** Open Adzuna jobs of companies that aren't on the watchlist, and weren't searched recently. */
-function getGroups(db: Db, now: Date): Group[] {
+function getGroups(db: Db, now: Date, max: number): Group[] {
   const watched = new Set(db.select({ key: companies.companyKey }).from(companies).all().map(({ key }) => key));
   const searched = new Map(db.select().from(boardSearches).all().map((search) => [search.companyKey, search]));
   const groups = new Map<string, Group>();
@@ -76,10 +69,10 @@ function getGroups(db: Db, now: Date): Group[] {
   }
   // Companies with the best matches first, since only some are searched per fetch.
   const best = (group: Group) => Math.max(...group.jobs.map((job) => job.fitScore ?? -1));
-  return [...groups.values()].sort((a, b) => best(b) - best(a)).slice(0, MAX_SEARCHES_PER_FETCH);
+  return [...groups.values()].sort((a, b) => best(b) - best(a)).slice(0, max);
 }
 
-const record = (db: Db, companyKey: string, result: "found" | "not_found", foundKey: string | null, now: Date) =>
+export const recordSearch = (db: Pick<Db, "insert">, companyKey: string, result: "found" | "not_found", foundKey: string | null, now: Date) =>
   db
     .insert(boardSearches)
     .values({ companyKey, result, foundKey, checkedAt: now })
@@ -92,12 +85,7 @@ const record = (db: Db, companyKey: string, result: "found" | "not_found", found
  * it, and become copies of its own.
  */
 function linkToWatchlist(db: Db, group: Group, slugs: string[]): string | null {
-  const wanted = new Set(slugs);
-  const company = db
-    .select()
-    .from(companies)
-    .all()
-    .find((c) => wanted.has(c.slug ?? "") || wanted.has(c.companyKey.replaceAll(" ", "")) || wanted.has(c.companyKey));
+  const company = findWatchlistCompany(db, slugs);
   if (!company) return null;
   const theirs = db
     .select()
@@ -116,8 +104,18 @@ function linkToWatchlist(db: Db, group: Group, slugs: string[]): string | null {
   return company.companyKey;
 }
 
+/** The watchlist company that probably has one of these names. */
+export function findWatchlistCompany(db: Pick<Db, "select">, slugs: string[]) {
+  const wanted = new Set(slugs);
+  return db
+    .select()
+    .from(companies)
+    .all()
+    .find((c) => wanted.has(c.slug ?? "") || wanted.has(c.companyKey.replaceAll(" ", "")) || wanted.has(c.companyKey));
+}
+
 /** The one job of `others` that is this job. None if two could be. */
-function findCopy<T extends { title: string; location: string | null }>(
+export function findCopy<T extends { title: string; location: string | null }>(
   job: { title: string; location: string | null },
   others: T[],
 ): T | null {
@@ -141,21 +139,29 @@ function linkGroup(tx: Parameters<Parameters<Db["transaction"]>[0]>[0], group: G
   }
 }
 
-/** The first public board with one of these names that has one of these jobs. */
+/**
+ * The first public board with one of these names that has one of these jobs. For
+ * each name, all the job sites are asked at once.
+ */
 async function findBoard(group: Group, slugs: string[], http: HttpOptions) {
+  // A guessed name that doesn't exist sends some sites to their home page.
+  const probe = { ...http, noRedirect: true, retry: false };
   for (const slug of slugs) {
-    for (const ats of PROBED) {
-      const adapter = ADAPTERS[ats]!;
-      let board: NormalizedJob[];
-      try {
-        board = adapter.parse(await getJson(adapter.boardUrl(slug), http), { company: group.company, slug });
-      } catch {
-        // No board with this name, or not one JobPilot can read.
-        continue;
-      }
+    const boards = await Promise.all(
+      PROBED.map((ats) =>
+        openBoard(ats, { company: group.company, slug }, probe).catch(
+          // No board with this name, or not one JobPilot can read.
+          () => null,
+        ),
+      ),
+    );
+    for (const [i, board] of boards.entries()) {
+      if (!board) continue;
       // The same job proves it's the same company, not another one with that name.
-      const matched = [...new Set(group.jobs.map((job) => findCopy(job, board)).filter((posting) => posting !== null))];
-      if (matched.length > 0) return { ats, slug, board, matched };
+      const matched = new Set(
+        group.jobs.flatMap((job) => findCopy(job, board.postings)?.externalId ?? []),
+      );
+      if (matched.size > 0) return { ats: PROBED[i]!, slug, board, matched };
     }
   }
   return null;
@@ -181,21 +187,30 @@ export async function discoverBoards(
   filters: Settings["filters"],
   http: HttpOptions = {},
   now = new Date(),
+  maxSearches = DEFAULT_SETTINGS.sources.maxBoardSearchesPerFetch,
 ): Promise<DiscoveryResult> {
   const result: DiscoveryResult = { searched: 0, discovered: [], newIds: [] };
-  for (const group of getGroups(db, now)) {
+  for (const group of getGroups(db, now, maxSearches)) {
     result.searched++;
     const slugs = getSlugCandidates(group.company);
     const linked = linkToWatchlist(db, group, slugs);
     if (linked) {
-      record(db, group.companyKey, "found", linked, now);
+      recordSearch(db, group.companyKey, "found", linked, now);
       continue;
     }
     const found = await findBoard(group, slugs, http);
-    if (!found) {
-      record(db, group.companyKey, "not_found", null, now);
+    let loaded: Awaited<ReturnType<typeof loadJobs>> | null = null;
+    try {
+      loaded = found && (await loadJobs(found.board, filters, [], found.matched));
+    } catch {
+      // The job requests failed: tried again in 30 days, like a board not found.
+    }
+    if (!found || !loaded) {
+      recordSearch(db, group.companyKey, "not_found", null, now);
       continue;
     }
+    const matchedJobs = loaded.jobs.filter((job) => found.matched.has(job.externalId));
+    const otherJobs = loaded.jobs.filter((job) => !found.matched.has(job.externalId));
     const saved = db.transaction(
       (tx) => {
         tx.insert(companies)
@@ -210,15 +225,15 @@ export async function discoverBoards(
           })
           .run();
         // The matching jobs are kept whatever the filters say: the Adzuna copy passed them.
-        const matched = saveJobs(tx, found.matched, null, now);
-        const rest = saveJobs(tx, found.board, filters, now);
+        const matched = saveJobs(tx, matchedJobs, null, now);
+        const rest = saveJobs(tx, otherJobs, filters, now);
         // saveJobs links exact copies; this also links "Software Engineer II - NodeJs" to "Software Engineer II".
         linkGroup(tx, group, group.companyKey);
         return [...matched.newIds, ...rest.newIds];
       },
       { behavior: "immediate" },
     );
-    record(db, group.companyKey, "found", group.companyKey, now);
+    recordSearch(db, group.companyKey, "found", group.companyKey, now);
     result.discovered.push(group.company);
     result.newIds.push(...saved);
   }

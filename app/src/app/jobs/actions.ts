@@ -3,6 +3,7 @@
 import { AlreadyAppliedError, markApplied, NothingToUndoError, undoApplied } from "@jobpilot/core/applications";
 import { getDb } from "@jobpilot/core/db";
 import { getJob } from "@jobpilot/core/jobs";
+import { FullDescriptionError, getFullDescription } from "@jobpilot/core/jobs/full";
 import { type AddedJob, addJobByUrl, type JobDetails, pasteDescription, updateManualJob } from "@jobpilot/core/jobs/manual";
 import { type FilterChanges, previewFilters, reapplyFilters, retryScore, reviewJob } from "@jobpilot/core/jobs/review";
 import { KnowledgeError } from "@jobpilot/core/knowledge/full";
@@ -29,6 +30,7 @@ function toError(error: unknown, invalid: (message: string) => string = (message
     UnknownModelError,
     MissingKeyError,
     RunAlreadyRunningError,
+    FullDescriptionError,
   ];
   if (expected.some((type) => error instanceof type)) {
     return { ok: false as const, error: (error as Error).message };
@@ -152,4 +154,22 @@ export async function pasteJobDescription(
   }
   revalidatePath("/", "layout");
   return { ok: true, scoring: await scoreJob(id) };
+}
+
+/**
+ * Gets the full description from the employer's posting link, then scores the job
+ * with it. `jobId` is the job to show: a job board's own copy becomes the main one.
+ */
+export async function readJobLink(
+  id: number,
+  url: string,
+): Promise<Result<{ jobId: number; scoring: Result<JobScore> }>> {
+  let jobId: number;
+  try {
+    ({ jobId } = await getFullDescription(getDb(), z.number().int().parse(id), url));
+  } catch (error) {
+    return toError(error, () => "Paste a full link, starting with https://");
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, jobId, scoring: await scoreJob(jobId) };
 }

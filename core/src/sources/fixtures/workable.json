@@ -1,0 +1,27 @@
+{
+  "name": "Acme",
+  "description": "",
+  "jobs": [
+    {
+      "title": "Full-Stack Developer",
+      "shortcode": "81B46579FE",
+      "code": "",
+      "employment_type": "Full-time",
+      "telecommuting": true,
+      "department": "Engineering",
+      "url": "https://apply.workable.com/j/81B46579FE",
+      "shortlink": "https://apply.workable.com/j/81B46579FE",
+      "application_url": "https://apply.workable.com/j/81B46579FE/apply",
+      "published_on": "2026-12-01",
+      "created_at": "2026-12-01",
+      "country": "Canada",
+      "city": "Toronto",
+      "state": "Ontario",
+      "locations": [
+        { "country": "Canada", "countryCode": "CA", "city": "Toronto", "region": "Ontario", "hidden": false },
+        { "country": "Canada", "countryCode": "CA", "city": "Montréal", "region": "Quebec", "hidden": false }
+      ],
+      "description": "<p>Build our product with Node.js and React.</p><p>2+ years of experience.</p>"
+    }
+  ]
+}

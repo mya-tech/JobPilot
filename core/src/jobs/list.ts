@@ -47,6 +47,7 @@ const listColumns = {
   source: jobs.source,
   descriptionLength: sql<number>`length(${jobs.descriptionText})`,
   descriptionByMe: jobs.descriptionByMe,
+  descriptionUrl: jobs.descriptionUrl,
   boost: companies.boost,
 };
 

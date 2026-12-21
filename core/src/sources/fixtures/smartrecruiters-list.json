@@ -1,0 +1,21 @@
+{
+  "offset": 0,
+  "limit": 100,
+  "totalFound": 2,
+  "content": [
+    {
+      "id": "744000000000001",
+      "name": "Junior Software Developer",
+      "releasedDate": "2026-12-10T14:45:15.522Z",
+      "location": { "city": "Montreal", "region": "QC", "country": "ca", "remote": false, "fullLocation": "Montreal, QC, Canada" },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/744000000000001"
+    },
+    {
+      "id": "744000000000002",
+      "name": "Sales Director",
+      "releasedDate": "2026-12-11T10:00:00.000Z",
+      "location": { "city": "Paris", "country": "fr", "remote": false, "fullLocation": "Paris, France" },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/744000000000002"
+    }
+  ]
+}

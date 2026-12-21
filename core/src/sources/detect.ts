@@ -8,6 +8,9 @@ export interface DetectedAts {
   site?: string;
 }
 
+/** Hosts of the ATS itself, not of a company: app.teamtailor.com, www.bamboohr.com. */
+const SERVICE_HOSTS = "(?:www|app|api|cdn|help|support|status|docs|blog)\\.";
+
 const SLUG_PATTERNS = [
   ["greenhouse", /\bgreenhouse\.io\/embed\/job_board(?:\/js)?\?for=([\w-]+)/i],
   ["greenhouse", /\b(?:job-)?boards\.greenhouse\.io\/(?!embed\b)([\w-]+)/i],
@@ -16,6 +19,12 @@ const SLUG_PATTERNS = [
   ["lever", /\bapi\.lever\.co\/v0\/postings\/([\w-]+)/i],
   ["ashby", /\bjobs\.ashbyhq\.com\/([\w.-]+)/i],
   ["ashby", /\bapi\.ashbyhq\.com\/posting-api\/job-board\/([\w.-]+)/i],
+  ["smartrecruiters", /\b(?:jobs|careers)\.smartrecruiters\.com\/([\w-]+)/i],
+  ["smartrecruiters", /\bapi\.smartrecruiters\.com\/v1\/companies\/([\w-]+)/i],
+  ["workable", /\bapply\.workable\.com\/(?!api\/|j\/)([\w-]+)/i],
+  ["recruitee", new RegExp(`\\b(?!${SERVICE_HOSTS})([\\w-]+)\\.recruitee\\.com\\b`, "i")],
+  ["bamboohr", new RegExp(`\\b(?!${SERVICE_HOSTS})([\\w-]+)\\.bamboohr\\.com\\b`, "i")],
+  ["teamtailor", new RegExp(`\\b(?!${SERVICE_HOSTS})([\\w-]+)\\.teamtailor\\.com\\b`, "i")],
 ] as const;
 
 const WORKDAY = /\b([\w-]+\.wd\d+)\.myworkdayjobs\.com(?:\/[a-z]{2}-[A-Z]{2})?(?:\/([\w-]+))?/;

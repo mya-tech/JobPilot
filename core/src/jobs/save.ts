@@ -56,7 +56,7 @@ export function linkPair(tx: Tx, job: Job, other: Job) {
   }
 }
 
-/** The fields that stay mine when I pasted the full description. */
+/** The fields that stay when the full description was pasted, or read from the employer's page. */
 const DESCRIPTION_FIELDS = ["descriptionHtml", "descriptionText", "language", "yearsRequired"] as const;
 
 /**
@@ -79,7 +79,9 @@ export function saveJobs(
       .get();
     if (row) {
       const job: Partial<NormalizedJob> = { ...item };
-      if (row.descriptionByMe) for (const key of DESCRIPTION_FIELDS) delete job[key];
+      if (row.descriptionByMe || row.descriptionUrl) for (const key of DESCRIPTION_FIELDS) delete job[key];
+      // The employer's link is better than Adzuna's redirect.
+      if (row.descriptionUrl) delete job.applyUrl;
       const changed =
         row.closedAt !== null ||
         (Object.keys(job) as (keyof NormalizedJob)[]).some(

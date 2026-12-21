@@ -18,6 +18,7 @@ import { EditJob } from "./edit-job";
 import { Fit } from "./fit";
 import { MarkApplied } from "./mark-applied";
 import { PasteDescription } from "./paste-description";
+import { PasteLink } from "./paste-link";
 import { ScoreJob } from "./score-job";
 import { UndoApplied } from "./undo-applied";
 
@@ -198,6 +199,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <h2 className="flex items-center gap-2 text-base font-semibold">
                 Description {partial && <Badge>Partial description</Badge>}
                 {job.descriptionByMe && <Badge>Pasted by you</Badge>}
+                {job.descriptionUrl && <Badge>From {new URL(job.descriptionUrl).hostname}</Badge>}
               </h2>
               <CopyButton text={job.descriptionText} />
             </div>
@@ -205,9 +207,13 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <div className="mt-2 space-y-2 text-sm text-muted-foreground">
                 <p>{describeSearch(job, getBoardSearch(getDb(), job.companyKey))}</p>
                 <details>
-                  <summary className="cursor-pointer">Can&apos;t wait? Paste the full description yourself</summary>
-                  <div className="mt-2">
-                    <PasteDescription jobId={job.id} />
+                  <summary className="cursor-pointer">Can&apos;t wait? Get the full description yourself</summary>
+                  <div className="mt-3 space-y-4">
+                    <PasteLink jobId={job.id} />
+                    <div className="space-y-2">
+                      <p className="text-xs">If the link doesn&apos;t work, copy the text from the posting instead.</p>
+                      <PasteDescription jobId={job.id} />
+                    </div>
                   </div>
                 </details>
               </div>

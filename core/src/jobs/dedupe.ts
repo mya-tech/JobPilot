@@ -14,6 +14,9 @@ const levels = (title: Set<string>) => [...title].filter((w) => LEVEL.test(w)).s
 
 const REGION = /^(canada|can|ontario|on|quebec|qc|british columbia|bc|alberta|ab|manitoba|mb)$/;
 
+/** Former cities that are part of Toronto now. Boards and Adzuna don't always use the same name. */
+const TORONTO = /^(north york|east york|york|scarborough|etobicoke|old toronto|downtown toronto)$/;
+
 /** The cities: "Toronto, ON, Canada" → "toronto". Regions only count when there is no city. */
 function places(location: string | null): string[] {
   const parts = (location ?? "")
@@ -24,7 +27,9 @@ function places(location: string | null): string[] {
         .replace(/\b(remote|hybrid)\b/g, "")
         .trim(),
     );
-  const cities = parts.filter((part) => part !== "" && !REGION.test(part));
+  const cities = parts
+    .filter((part) => part !== "" && !REGION.test(part))
+    .map((part) => (TORONTO.test(part) ? "toronto" : part));
   return cities.length > 0 ? cities : parts;
 }
 

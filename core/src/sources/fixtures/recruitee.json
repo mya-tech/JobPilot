@@ -1,0 +1,18 @@
+{
+  "offers": [
+    {
+      "id": 2867588,
+      "slug": "developpeur-web",
+      "title": "Développeur web",
+      "location": "Montréal, Québec, Canada",
+      "locations": [{ "city": "Montréal", "state": "Québec", "country": "Canada" }],
+      "remote": false,
+      "hybrid": true,
+      "careers_url": "https://acme.recruitee.com/o/developpeur-web",
+      "careers_apply_url": "https://acme.recruitee.com/o/developpeur-web/c/new",
+      "published_at": "2026-12-15 10:26:39 UTC",
+      "description": "<p>Nous cherchons un développeur pour notre équipe.</p>",
+      "requirements": "<ul><li>Vous avez 2 ans d'expérience avec React et Node.js.</li></ul>"
+    }
+  ]
+}

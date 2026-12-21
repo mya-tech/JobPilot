@@ -1,0 +1,16 @@
+{
+  "id": "744000000000001",
+  "name": "Junior Software Developer",
+  "releasedDate": "2026-12-10T14:45:15.522Z",
+  "location": { "city": "Montreal", "region": "QC", "country": "ca", "remote": false, "fullLocation": "Montreal, QC, Canada" },
+  "postingUrl": "https://jobs.smartrecruiters.com/acme/744000000000001-junior-software-developer",
+  "applyUrl": "https://jobs.smartrecruiters.com/acme/744000000000001-junior-software-developer?oga=true",
+  "jobAd": {
+    "sections": {
+      "companyDescription": { "title": "Company Description", "text": "<p>Acme builds tools for builders.</p>" },
+      "jobDescription": { "title": "Job Description", "text": "<p>You will write TypeScript & React every day.</p>" },
+      "qualifications": { "title": "Qualifications", "text": "<ul><li>1+ year of experience with React</li></ul>" },
+      "additionalInformation": { "title": "Additional Information", "text": "" }
+    }
+  }
+}

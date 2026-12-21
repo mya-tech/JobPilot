@@ -107,6 +107,11 @@ export function SettingsForm({ initial }: { initial: Settings }) {
               {...field("sources", "adzunaMaxCallsPerRun")}
             />
           )}
+          <NumberField
+            label="Company boards to look for per fetch"
+            hint="For Adzuna jobs, JobPilot looks for the company's own job board to get the full description. The rest wait for the next fetch. 0 turns this off."
+            {...field("sources", "maxBoardSearchesPerFetch")}
+          />
         </Section>
 
         <Section title="Scoring">

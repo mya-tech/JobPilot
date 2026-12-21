@@ -5,13 +5,15 @@ import { companies, type JOB_SOURCES, jobs, runs } from "../db/schema";
 import { startRun } from "../runs";
 import { skipOldJobs } from "../jobs/review";
 import { discoverBoards } from "./discover";
+import { readCareerPages } from "../jobs/full";
 import { getCompanyJobs, type SaveResult, saveBoard, saveJobs } from "../jobs/save";
 import type { Settings } from "../settings/schema";
 import { getSettings } from "../settings/store";
-import { ADAPTERS, canFetch } from "../sources";
+import { canFetch, isBoardAts } from "../sources";
+import { loadJobs, openBoard } from "../sources/board";
 import { fetchAdzuna, getAdzunaKeys } from "../sources/adzuna";
 import { detectAts } from "../sources/detect";
-import { BotCheckError, getJson, getText, type HttpOptions } from "../sources/http";
+import { BotCheckError, getText, type HttpOptions } from "../sources/http";
 import { fetchWorkday } from "../sources/workday";
 
 const CONCURRENCY = 3;
@@ -27,6 +29,8 @@ export interface FetchStats extends Omit<SaveResult, "newIds" | "rescoreIds"> {
   newBySource: Partial<Record<(typeof JOB_SOURCES)[number], number>>;
   /** Companies whose own board was found from an Adzuna job, and added to the watchlist. */
   discovered: string[];
+  /** Adzuna jobs that got their full description from the employer's careers page. */
+  fromCareerPages: number;
   /** New jobs that got older than the maximum age since the last fetch. */
   tooOld: number;
   /** Companies to check, and how many are done. */
@@ -73,12 +77,11 @@ async function fetchCompany(
     return saveBoard(db, { company: name, source }, jobs, filters, openIds);
   }
 
-  const adapter = source && ADAPTERS[source];
-  if (!adapter || source === "other") return { new: 0, updated: 0, closed: 0, newIds: [], rescoreIds: [] };
+  if (!isBoardAts(source)) return { new: 0, updated: 0, closed: 0, newIds: [], rescoreIds: [] };
   if (!company.slug) throw new Error("The board name (slug) is missing");
-  const board = { company: company.name, slug: company.slug };
-  const json = await getJson(adapter.boardUrl(board.slug), http);
-  return saveBoard(db, { company: company.name, source }, adapter.parse(json, board), filters);
+  const board = await openBoard(source, { company: company.name, slug: company.slug }, http);
+  const { jobs, openIds } = await loadJobs(board, filters, getCompanyJobs(db, company.name, source));
+  return saveBoard(db, { company: company.name, source }, jobs, filters, openIds);
 }
 
 function countBySource(db: Db, ids: number[]): FetchStats["newBySource"] {
@@ -115,6 +118,7 @@ export async function runFetch(
     rescoreJobIds: [],
     newBySource: {},
     discovered: [],
+    fromCareerPages: 0,
     tooOld: 0,
     errors: 0,
     adzunaCalls: 0,
@@ -191,10 +195,14 @@ export async function runFetch(
       );
     }
     // After Adzuna, so this fetch's Adzuna jobs are searched too.
-    const discovery = await discoverBoards(db, filters, http);
+    const discovery = await discoverBoards(db, filters, http, new Date(), sources.maxBoardSearchesPerFetch);
     stats.discovered = discovery.discovered;
     stats.newJobIds.push(...discovery.newIds);
     stats.new += discovery.newIds.length;
+    const pages = await readCareerPages(db, http);
+    stats.fromCareerPages = pages.filled.length;
+    stats.rescoreJobIds.push(...pages.filled);
+    stats.warnings.push(...pages.warnings);
     stats.tooOld = skipOldJobs(db, "ui");
     stats.newBySource = countBySource(db, stats.newJobIds);
   } catch (error) {

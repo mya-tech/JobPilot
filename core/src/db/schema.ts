@@ -10,8 +10,19 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { FitDetails } from "../scoring/fit";
 
-export const ATS = ["greenhouse", "lever", "ashby", "workday", "other"] as const;
-export const JOB_SOURCES = ["greenhouse", "lever", "ashby", "workday", "adzuna", "manual"] as const;
+/** Job boards with a public API. */
+export const BOARD_ATS = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+  "workable",
+  "recruitee",
+  "bamboohr",
+  "teamtailor",
+] as const;
+export const ATS = [...BOARD_ATS, "workday", "other"] as const;
+export const JOB_SOURCES = [...BOARD_ATS, "workday", "adzuna", "manual"] as const;
 /**
  * "skipped" is my own choice. "filtered" (failed the filters) and "too_old" (older
  * than the maximum age) are set by Fetch and set or undone by "Re-apply filters".
@@ -121,6 +132,11 @@ export const jobs = sqliteTable(
     addedByMe: integer("added_by_me", { mode: "boolean" }).notNull().default(false),
     /** I pasted the full description, so a fetch doesn't put the excerpt back. */
     descriptionByMe: integer("description_by_me", { mode: "boolean" }).notNull().default(false),
+    /**
+     * The employer's page the full description was read from, for an Adzuna job.
+     * A fetch then keeps this description and apply link.
+     */
+    descriptionUrl: text("description_url"),
   },
   (t) => [
     uniqueIndex("jobs_source_external_id").on(t.source, t.externalId),

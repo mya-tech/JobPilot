@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Acme</title>
+    <description>Current job openings</description>
+    <link>https://acme.teamtailor.com/jobs</link>
+    <item>
+      <title>Frontend Developer</title>
+      <description>&lt;p&gt;Build our app with &lt;strong&gt;React &amp;amp; TypeScript&lt;/strong&gt;.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;3+ years of experience&lt;/li&gt;&lt;/ul&gt;</description>
+      <pubDate>Fri, 18 Dec 2026 10:07:01 +0100</pubDate>
+      <link>https://acme.teamtailor.com/jobs/8909987-frontend-developer</link>
+      <remoteStatus>fully</remoteStatus>
+      <guid>7bb98116-ac13-4759-8aae-a83fa0459006</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Toronto office</tt:name>
+          <tt:city>Toronto</tt:city>
+          <tt:country>Canada</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>Engineering</tt:department>
+    </item>
+    <item>
+      <title><![CDATA[Designer & Illustrator]]></title>
+      <description><![CDATA[<p>Draw things.</p>]]></description>
+      <pubDate>Thu, 17 Dec 2026 09:00:00 +0100</pubDate>
+      <link>https://acme.teamtailor.com/jobs/8909988-designer</link>
+      <remoteStatus>none</remoteStatus>
+      <guid>8bb98116-ac13-4759-8aae-a83fa0459007</guid>
+      <tt:locations/>
+    </item>
+  </channel>
+</rss>

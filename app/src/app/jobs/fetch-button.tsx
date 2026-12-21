@@ -27,7 +27,9 @@ function showResult(result: FetchStats & { scoring: AutoScoring | null }) {
     result.discovered.length > 0
       ? ` · ${result.discovered.length} ${result.discovered.length === 1 ? "board" : "boards"} found: ${result.discovered.join(", ")}`
       : "";
-  const summary = `${result.new} new${bySource && ` (${bySource})`}, ${result.updated} updated, ${result.closed} closed${tooOld}, ${errors}${discovered}${describeScoring(result.scoring)}`;
+  const pages =
+    (result.fromCareerPages ?? 0) > 0 ? ` · ${result.fromCareerPages} full descriptions from careers pages` : "";
+  const summary = `${result.new} new${bySource && ` (${bySource})`}, ${result.updated} updated, ${result.closed} closed${tooOld}, ${errors}${discovered}${pages}${describeScoring(result.scoring)}`;
   if (result.errors > 0) toast.warning(summary, { description: "See the watchlist for details." });
   else if (result.warnings.length > 0) toast.success(summary, { description: result.warnings.at(-1) });
   else toast.success(summary);

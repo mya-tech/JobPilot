@@ -45,6 +45,15 @@ describe("parseJobUrl", () => {
       "https://bank.wd3.myworkdayjobs.com/en-US/Careers/job/Toronto-ON/Dev_R1",
       { ats: "workday", tenant: "bank.wd3", site: "Careers", path: "/job/Toronto-ON/Dev_R1", externalId: "bank.wd3/R1" },
     ],
+    [
+      "https://jobs.smartrecruiters.com/Ubisoft2/744000168247530-development-tester",
+      { ats: "smartrecruiters", slug: "Ubisoft2", externalId: "744000168247530" },
+    ],
+    ["https://apply.workable.com/acme/j/81B46579FE/apply", { ats: "workable", slug: "acme", externalId: "81B46579FE" }],
+    ["https://acme.recruitee.com/o/developpeur-web", { ats: "recruitee", slug: "acme", path: "/o/developpeur-web" }],
+    ["https://acme.bamboohr.com/careers/533", { ats: "bamboohr", slug: "acme", externalId: "533" }],
+    ["https://acme.bamboohr.com/jobs/view.php?id=533", { ats: "bamboohr", slug: "acme", externalId: "533" }],
+    ["https://acme.teamtailor.com/jobs/8909987-frontend-developer", { ats: "teamtailor", slug: "acme", externalId: "8909987" }],
   ])("recognizes %s", (url, expected) => expect(parseJobUrl(url)).toEqual(expected));
 
   it.each([
@@ -52,6 +61,9 @@ describe("parseJobUrl", () => {
     "https://jobs.lever.co/acme",
     "https://evil.example/?u=https://jobs.lever.co/acme/aaaa-1",
     "https://jobs.lever.co.evil.example/acme/aaaa-1",
+    "https://www.bamboohr.com/careers/533",
+    "https://acme.teamtailor.com/jobs",
+    "https://acme.bamboohr.com.evil.example/careers/533",
   ])("doesn't recognize %s", (url) => expect(parseJobUrl(url)).toBeNull());
 });
 

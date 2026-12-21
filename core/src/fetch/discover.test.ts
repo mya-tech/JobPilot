@@ -6,6 +6,8 @@ import { createTestDb } from "../db/test-db";
 import { getJob, listJobs } from "../jobs/list";
 import { DEFAULT_SETTINGS } from "../settings/schema";
 import greenhouseJson from "../sources/fixtures/greenhouse.json";
+import bambooJob from "../sources/fixtures/bamboohr-job.json";
+import bambooList from "../sources/fixtures/bamboohr-list.json";
 import leverJson from "../sources/fixtures/lever.json";
 import { discoverBoards, getSlugCandidates, removeDiscoveredCompany, RETRY_NOT_FOUND_AFTER_MS } from "./discover";
 
@@ -71,7 +73,9 @@ describe("board discovery", () => {
     const result = await discover();
 
     expect(result).toMatchObject({ searched: 1, discovered: ["Lev"] });
-    expect(requests).toEqual([greenhouse("lev"), lever("lev")]);
+    // Every job site at once for the name, and nothing more once one board matched.
+    expect(requests).toHaveLength(8);
+    expect(requests).toContain(lever("lev"));
     const company = db.select().from(companies).where(eq(companies.companyKey, "lev")).get();
     expect(company).toMatchObject({ ats: "lever", slug: "lev", boost: 1, discoveredAt: NOW });
 
@@ -102,12 +106,12 @@ describe("board discovery", () => {
   it("remembers a company without a board, and tries again after 30 days", async () => {
     addAdzunaJob("Viv Technologies Inc.", "Full Stack JavaScript Developer");
     await discover();
-    expect(requests).toHaveLength(9); // 3 names × Greenhouse, Lever, Ashby
+    expect(requests).toHaveLength(24); // 3 names × 8 job sites
     requests = [];
     await discover(new Date(NOW.getTime() + 29 * 24 * 3_600_000));
     expect(requests).toEqual([]);
     await discover(new Date(NOW.getTime() + RETRY_NOT_FOUND_AFTER_MS + 3_600_000));
-    expect(requests).toHaveLength(9);
+    expect(requests).toHaveLength(24);
   });
 
   it("matches a long name to a watchlist company by its initials, without any request", async () => {
@@ -151,6 +155,31 @@ describe("board discovery", () => {
     requests = [];
     await discover(new Date(NOW.getTime() + 2 * RETRY_NOT_FOUND_AFTER_MS));
     expect(requests).toEqual([]);
+  });
+
+  it("finds a board whose list has no descriptions, and loads only the jobs it needs", async () => {
+    const adzuna = addAdzunaJob("Acme", "Junior Software Developer");
+    boards["https://acme.bamboohr.com/careers/list"] = bambooList;
+    boards["https://acme.bamboohr.com/careers/533/detail"] = bambooJob;
+    expect(await discover()).toMatchObject({ discovered: ["Acme"] });
+
+    expect(db.select().from(companies).get()).toMatchObject({
+      ats: "bamboohr",
+      slug: "acme",
+      careersUrl: "https://acme.bamboohr.com/careers",
+    });
+    const main = db.select().from(jobs).where(eq(jobs.source, "bamboohr")).get()!;
+    expect(getJob(db, adzuna)?.duplicateOfId).toBe(main.id);
+    expect(main.descriptionText).toContain("We build video tools.");
+    // The account executive job is never loaded.
+    expect(requests.filter((url) => url.includes("/detail"))).toEqual(["https://acme.bamboohr.com/careers/533/detail"]);
+  });
+
+  it("searches at most the maximum number of companies per fetch, the rest next time", async () => {
+    for (const name of ["Alpha", "Beta", "Gamma"]) addAdzunaJob(name, "Developer");
+    expect(await discoverBoards(db, filters, http, NOW, 2)).toMatchObject({ searched: 2 });
+    expect(await discoverBoards(db, filters, http, NOW, 2)).toMatchObject({ searched: 1 });
+    expect(await discoverBoards(db, filters, http, NOW, 0)).toMatchObject({ searched: 0 });
   });
 
   it("only removes discovered companies", () => {

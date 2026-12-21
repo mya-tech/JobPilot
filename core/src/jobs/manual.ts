@@ -2,8 +2,9 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { AUTO_SKIPPED, companies, jobs } from "../db/schema";
-import { ADAPTERS } from "../sources";
-import { getJson, type HttpOptions } from "../sources/http";
+import type { BoardAts } from "../sources";
+import { fetchBoardJob, openBoard } from "../sources/board";
+import type { HttpOptions } from "../sources/http";
 import { type NormalizedJob, normalizeJob, webUrl } from "../sources/normalize";
 import { fetchWorkdayJob, parseWorkdayUrl } from "../sources/workday";
 import { toCompanyKey } from "../text";
@@ -11,8 +12,18 @@ import { detectLanguage, extractYearsRequired } from "./extract";
 import { linkDuplicate, saveJobs } from "./save";
 
 export type JobLink =
-  | { ats: "greenhouse" | "lever" | "ashby"; slug: string; externalId: string }
+  /** Recruitee links name the job, not its number: `path` is found on the board instead. */
+  | { ats: BoardAts; slug: string; externalId: string; path?: undefined }
+  | { ats: "recruitee"; slug: string; externalId?: undefined; path: string }
   | { ats: "workday"; tenant: string; site: string; path: string; externalId: string };
+
+/** "acme" in acme.bamboohr.com, but not www.bamboohr.com. */
+const subdomain = (hostname: string, domain: string) => {
+  const match = new RegExp(`^([\\w-]+)\\.${domain.replaceAll(".", "\\.")}$`).exec(hostname);
+  return match && !/^(www|app|api|cdn|help|support|status|docs|blog)$/.test(match[1]!) ? match[1]! : null;
+};
+/** The number at the start of "744000168247530-development-tester". */
+const leadingNumber = (text: string | undefined) => /^(\d+)(?:-|$)/.exec(text ?? "")?.[1];
 
 /**
  * Recognizes a link to one job on a known ATS. Checks the exact host name, so a
@@ -33,12 +44,31 @@ export function parseJobUrl(url: string): JobLink | null {
     const ats = hostname === "jobs.lever.co" ? "lever" : "ashby";
     return slug && second ? { ats, slug, externalId: second } : null;
   }
+  if (hostname === "jobs.smartrecruiters.com") {
+    const id = leadingNumber(second);
+    return slug && id ? { ats: "smartrecruiters", slug, externalId: id } : null;
+  }
+  if (hostname === "apply.workable.com") {
+    return slug && second === "j" && third ? { ats: "workable", slug, externalId: third } : null;
+  }
+  const recruitee = subdomain(hostname, "recruitee.com");
+  if (recruitee) return slug === "o" && second ? { ats: "recruitee", slug: recruitee, path: `/o/${second}` } : null;
+  const bamboo = subdomain(hostname, "bamboohr.com");
+  if (bamboo) {
+    const id = slug === "careers" ? leadingNumber(second) : searchParams.get("id");
+    return id && /^\d+$/.test(id) ? { ats: "bamboohr", slug: bamboo, externalId: id } : null;
+  }
+  const teamtailor = subdomain(hostname, "teamtailor.com");
+  if (teamtailor) {
+    const id = slug === "jobs" ? leadingNumber(second) : undefined;
+    return id ? { ats: "teamtailor", slug: teamtailor, externalId: id } : null;
+  }
   const workday = parseWorkdayUrl(url);
   return workday && { ats: "workday", ...workday };
 }
 
 /** The same link without tracking, so pasting it twice finds the same job. */
-function cleanUrl(url: string): string {
+export function cleanUrl(url: string): string {
   const clean = new URL(url);
   clean.hash = "";
   for (const key of [...clean.searchParams.keys()]) {
@@ -65,14 +95,21 @@ async function fetchLinkedJob(db: Db, link: JobLink, http?: HttpOptions): Promis
     const company = onWatchlist?.name ?? capitalize(link.tenant.split(".")[0] ?? link.tenant);
     return fetchWorkdayJob({ ...link, company }, link.path, http);
   }
-  const adapter = ADAPTERS[link.ats];
-  if (!adapter) throw new Error(`No adapter for ${link.ats}`);
-  const board = { company: onWatchlist?.name ?? capitalize(link.slug), slug: link.slug };
-  const job = adapter
-    .parse(await getJson(adapter.boardUrl(link.slug), http), board)
-    .find(({ externalId }) => externalId === link.externalId);
-  if (!job) throw new Error("This job is no longer on the company's board");
-  return job;
+  return fetchLinkedBoardJob(link, onWatchlist?.name ?? capitalize(link.slug), http);
+}
+
+/** The job behind a link to a known board, saved under `company`. */
+export async function fetchLinkedBoardJob(
+  link: Exclude<JobLink, { ats: "workday" }>,
+  company: string,
+  http?: HttpOptions,
+): Promise<NormalizedJob> {
+  const board = { company, slug: link.slug };
+  if (link.externalId !== undefined) return fetchBoardJob(link.ats, board, link.externalId, http);
+  const { postings, load } = await openBoard(link.ats, board, http);
+  const posting = postings.find((p) => new URL(p.url).pathname.replace(/\/$/, "") === link.path);
+  if (!posting) throw new Error("This job is no longer on the company's board");
+  return load(posting);
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -101,7 +138,7 @@ export async function addJobByUrl(db: Db, input: string, http?: HttpOptions): Pr
         eq(jobs.url, url),
         eq(jobs.applyUrl, url),
         and(eq(jobs.source, "manual"), eq(jobs.externalId, url)),
-        link ? and(eq(jobs.source, link.ats), eq(jobs.externalId, link.externalId)) : undefined,
+        link?.externalId ? and(eq(jobs.source, link.ats), eq(jobs.externalId, link.externalId)) : undefined,
         // Companies also show Greenhouse jobs on their own site, with this number.
         greenhouseId ? and(eq(jobs.source, "greenhouse"), eq(jobs.externalId, greenhouseId)) : undefined,
       ),

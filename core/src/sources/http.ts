@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 const TIMEOUT_MS = 30_000;
+/** Every request says what it is. */
+export const USER_AGENT = "JobPilot";
 
 export interface HttpOptions {
   /** Replaced in tests, so they never touch the network. */
@@ -8,6 +10,11 @@ export interface HttpOptions {
   retryDelayMs?: number;
   /** Off when every request counts towards a limit. */
   retry?: boolean;
+  /**
+   * A redirect fails instead of being followed. For guessed board names: an unknown
+   * one sends to the ATS's home page.
+   */
+  noRedirect?: boolean;
 }
 
 export class HttpError extends Error {
@@ -30,7 +37,7 @@ export class BotCheckError extends Error {}
  */
 export async function getText(
   url: string,
-  { fetchFn = fetch, retryDelayMs = 2000, retry = true }: HttpOptions = {},
+  { fetchFn = fetch, retryDelayMs = 2000, retry = true, noRedirect = false }: HttpOptions = {},
   body?: unknown,
 ): Promise<string> {
   const { host } = new URL(url);
@@ -39,8 +46,10 @@ export async function getText(
     try {
       const response = await fetchFn(url, {
         method: body ? "POST" : "GET",
+        redirect: noRedirect ? "manual" : "follow",
         headers: {
           accept: "application/json, text/html",
+          "user-agent": USER_AGENT,
           ...(body ? { "content-type": "application/json" } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
