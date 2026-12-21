@@ -12,8 +12,13 @@ import type { FitDetails } from "../scoring/fit";
 
 export const ATS = ["greenhouse", "lever", "ashby", "workday", "other"] as const;
 export const JOB_SOURCES = ["greenhouse", "lever", "ashby", "workday", "adzuna", "manual"] as const;
-/** "skipped" is my own choice. "filtered" is set and undone by "Re-apply filters". */
-export const JOB_STATUSES = ["new", "shortlisted", "skipped", "filtered"] as const;
+/**
+ * "skipped" is my own choice. "filtered" (failed the filters) and "too_old" (older
+ * than the maximum age) are set by Fetch and set or undone by "Re-apply filters".
+ */
+export const JOB_STATUSES = ["new", "shortlisted", "skipped", "filtered", "too_old"] as const;
+/** Skipped automatically, and hidden unless I ask for them. */
+export const AUTO_SKIPPED = ["filtered", "too_old"] as const;
 export const APPLICATION_STATUSES = [
   "prepared",
   "dry_run",
@@ -98,6 +103,8 @@ export const jobs = sqliteTable(
     scoredHash: text("scored_hash"),
     /** Jobs I add by link are kept whatever the filters say. */
     addedByMe: integer("added_by_me", { mode: "boolean" }).notNull().default(false),
+    /** I pasted the full description, so a fetch doesn't put the excerpt back. */
+    descriptionByMe: integer("description_by_me", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [
     uniqueIndex("jobs_source_external_id").on(t.source, t.externalId),

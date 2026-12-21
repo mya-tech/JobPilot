@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { markApplied } from "../applications/manual";
@@ -5,7 +6,10 @@ import type { Db } from "../db/client";
 import { companies, jobs, runs } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import { getJob, listJobs } from "../jobs/list";
+import { pasteDescription } from "../jobs/manual";
 import { retryScore } from "../jobs/review";
+import { saveJobs } from "../jobs/save";
+import type { NormalizedJob } from "../sources/normalize";
 import { getToday } from "../jobs/today";
 import { profileSchema } from "../knowledge/schema";
 import { toUsableProfile } from "../knowledge/usable";
@@ -17,16 +21,18 @@ import { getMonthlySpend } from "./cost";
 import { cleanDescription, hashDescription } from "./description";
 import { buildJobMessage, buildSystemPrompt } from "./fit";
 import { findSkills, isWorthScoring } from "./precheck";
-import { getPriority, getTier } from "./priority";
+import { getMatchLabel, getPriority, getPriorityLevel, getTier, SHORTLIST_BOOST } from "./priority";
 import { createProvider, getMissingKey, MissingKeyError, type Provider } from "./providers";
-import { estimateScoring, getLastScoring, runScoring } from "./run";
+import { estimateScoring, getLastScoring, runScoring, type ScoringOptions, scoreAfterFetch } from "./run";
 
 // The committed example, never my real data.
 const profile = toUsableProfile(profileSchema.parse(exampleProfile));
 
 const FIT = {
   reasons: ["You know React well"],
+  domainMatch: null,
   gaps: ["No Kubernetes"],
+  notes: [],
   mustHaveMissing: [],
   yearsRequired: 2,
   isBilingual: false,
@@ -85,7 +91,8 @@ const fakeFetch: typeof fetch = async (input, init) => {
 
 const openRouter = (model = "anthropic/claude-haiku-5.5") =>
   createProvider({ provider: "openrouter", scoringModel: model }, { fetchFn: fakeFetch, retryDelayMs: 0 });
-const score = async (provider?: Provider) => runScoring(db, provider ?? (await openRouter()), profile);
+const score = async (provider?: Provider, options: ScoringOptions = {}) =>
+  runScoring(db, { provider: provider ?? (await openRouter()), profile, ...options });
 const estimate = () => estimateScoring(db, profile, fakeFetch);
 
 beforeEach(() => {
@@ -454,4 +461,327 @@ describe("cleanDescription", () => {
 
   it("keeps everything when almost nothing would be left", () =>
     expect(cleanDescription("Benefits\nYou write Python all day, and more.")).toContain("Python"));
+});
+
+describe("priority with the shortlist boost", () => {
+  const now = new Date("2026-01-10T12:00:00Z");
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+
+  it("is fit × freshness weight × watchlist boost × 1.3 when shortlisted", () => {
+    const { freshness } = DEFAULT_SETTINGS;
+    expect(getPriority(80, "priority", 1, freshness, true)).toBeCloseTo(104);
+    expect(getPriority(80, "normal", 1.2, freshness, true)).toBeCloseTo(80 * 0.75 * 1.2 * 1.3);
+    expect(SHORTLIST_BOOST).toBe(1.3);
+    const id = addJob({ fitScore: 50, postedAt: ago(2), status: "shortlisted" });
+    expect(listJobs(db, {}, now).find((job) => job.id === id)?.priority).toBeCloseTo(65);
+  });
+
+  it("sorts by priority by default, with unscored jobs last, newest first", () => {
+    const low = addJob({ fitScore: 40, postedAt: ago(2) });
+    const high = addJob({ fitScore: 90, postedAt: ago(200) }); // 45
+    const boosted = addJob({ fitScore: 60, postedAt: ago(2), status: "shortlisted" }); // 78
+    const unscoredOld = addJob({ postedAt: ago(100) });
+    const unscoredNew = addJob({ postedAt: ago(1) });
+    const zero = addJob({ fitScore: 0, postedAt: ago(1) });
+    expect(listJobs(db, {}, now).map((job) => job.id)).toEqual([boosted, high, low, zero, unscoredNew, unscoredOld]);
+    // Same age: the later one first.
+    expect(listJobs(db, { sort: "newest" }, now).map((job) => job.id)).toEqual([
+      zero,
+      unscoredNew,
+      boosted,
+      low,
+      unscoredOld,
+      high,
+    ]);
+  });
+
+  it("puts shortlisted jobs I haven't applied to first on Today", () => {
+    const wanted = addJob({ fitScore: 50, postedAt: ago(2), status: "shortlisted" });
+    const appliedToo = addJob({ fitScore: 99, postedAt: ago(2), status: "shortlisted" });
+    markApplied(db, appliedToo, { date: "2026-01-09", note: "" });
+    const fresh = addJob({ fitScore: 70, postedAt: ago(2) });
+    const today = getToday(db, now);
+    expect(today.shortlisted.map((job) => job.id)).toEqual([wanted]);
+    expect(today.top.map((job) => job.id)).toEqual([fresh]);
+  });
+
+  it("hides jobs that are too old unless I ask for them", () => {
+    addJob({ status: "too_old" });
+    const fresh = addJob();
+    expect(listJobs(db).map((job) => job.id)).toEqual([fresh]);
+    expect(listJobs(db, { status: "too_old" })).toHaveLength(1);
+  });
+});
+
+describe("partial descriptions", () => {
+  const excerpt = "We need a React developer to build features for our customers.";
+
+  it("marks Adzuna excerpts and short descriptions, until I paste the full text", () => {
+    const adzuna = addJob({ source: "adzuna", descriptionText: REACT_JOB });
+    const short = addJob({ descriptionText: excerpt });
+    const full = addJob();
+    const partial = () => Object.fromEntries(listJobs(db).map((job) => [job.id, job.partial]));
+    expect(partial()).toEqual({ [adzuna]: true, [short]: true, [full]: false });
+    pasteDescription(db, adzuna, REACT_JOB);
+    expect(partial()[adzuna]).toBe(false);
+  });
+
+  it("refuses a paste that is too short", () => {
+    const id = addJob({ descriptionText: excerpt });
+    expect(() => pasteDescription(db, id, "  too short  ")).toThrow("at least 200");
+    expect(getJob(db, id)?.descriptionText).toBe(excerpt);
+  });
+
+  it("replaces the excerpt, scores the job again, and survives the next fetch", async () => {
+    const id = addJob({ source: "adzuna", descriptionText: excerpt, externalId: "adz-1" });
+    await score();
+    expect(requests).toHaveLength(1);
+
+    const pasted = `${REACT_JOB} You need 3 years of experience. Kubernetes is a must.`;
+    pasteDescription(db, id, pasted);
+    expect(getJob(db, id)).toMatchObject({ descriptionText: pasted, yearsRequired: 3, descriptionByMe: true });
+    reply = () => fit({ score: 55 });
+    expect(await score(undefined, { jobIds: [id], force: true })).toMatchObject({ ai: 1 });
+    expect(getJob(db, id)?.fitScore).toBe(55);
+    expect(requests[1]?.body.messages.at(-1).content).toContain("Kubernetes is a must");
+
+    // Adzuna sends the excerpt again with a new title.
+    const row = getJob(db, id)!;
+    db.transaction((tx) =>
+      saveJobs(tx, [{ ...toNormalized(row), title: "Software Engineer II", descriptionText: excerpt }], null),
+    );
+    expect(getJob(db, id)).toMatchObject({ title: "Software Engineer II", descriptionText: pasted });
+  });
+
+  it("uses the company board's description when Adzuna has the same job", () => {
+    const filters = { ...DEFAULT_SETTINGS.filters };
+    const posting = { company: "Acme", title: "Software Engineer", location: "Toronto, ON", remote: false };
+    const save = (job: NormalizedJob) => db.transaction((tx) => saveJobs(tx, [job], filters));
+    save(normalized({ ...posting, source: "adzuna", externalId: "a1", descriptionText: excerpt }));
+    save(normalized({ ...posting, source: "greenhouse", externalId: "g1", descriptionText: REACT_JOB }));
+    const listed = listJobs(db);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ source: "greenhouse", partial: false });
+  });
+});
+
+describe("score this job", () => {
+  it("scores one job by the AI, even an applied one, which batch scoring skips", async () => {
+    const applied = addJob({ descriptionText: OTHER_JOB });
+    markApplied(db, applied, { date: "2026-01-05", note: "" });
+    addJob();
+    expect(await score(undefined, { jobIds: [applied], force: true })).toMatchObject({ total: 1, ai: 1, free: 0 });
+    expect(requests).toHaveLength(1);
+    expect(getJob(db, applied)).toMatchObject({ fitScore: 80, fitDetails: { method: "ai", reasons: FIT.reasons } });
+    // A second click scores it again.
+    expect(await score(undefined, { jobIds: [applied], force: true })).toMatchObject({ ai: 1 });
+
+    requests = [];
+    expect(await score()).toMatchObject({ total: 1 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body.messages.at(-1).content).not.toContain("Kotlin");
+  });
+
+  it("keeps to the monthly budget", async () => {
+    const id = addJob();
+    updateSettings(db, { scoring: { monthlyBudget: 0 } }, "ui");
+    expect(await score(undefined, { jobIds: [id], force: true })).toMatchObject({
+      ai: 0,
+      stopped: expect.stringContaining("budget"),
+    });
+  });
+});
+
+describe("scoring after a fetch", () => {
+  const auto = async (ids: number[]) => scoreAfterFetch(db, ids, { provider: await openRouter(), profile });
+
+  it("scores only the new jobs from the fetch", async () => {
+    addJob();
+    const fresh = [addJob(), addJob()];
+    expect(await auto(fresh)).toEqual({ stats: expect.objectContaining({ total: 2, ai: 2 }) });
+    expect(requests).toHaveLength(2);
+    expect(listJobs(db).filter((job) => job.fitScore !== null).map((job) => job.id).sort()).toEqual(fresh);
+  });
+
+  it("does nothing when it's turned off or nothing is new", async () => {
+    const id = addJob();
+    expect(await auto([])).toBeNull();
+    updateSettings(db, { scoring: { autoScoreAfterFetch: false } }, "ui");
+    expect(await auto([id])).toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it("names the missing key instead of failing the fetch", async () => {
+    const id = addJob();
+    process.env.OPENROUTER_API_KEY = "";
+    expect(await scoreAfterFetch(db, [id])).toEqual({ skipped: "Not scored: add OPENROUTER_API_KEY to .env.local" });
+  });
+
+  it("reports a problem instead of failing the fetch", async () => {
+    const id = addJob();
+    startRun(db, "score", { total: 1, done: 0 });
+    expect(await auto([id])).toEqual({ skipped: "Not scored: This is already running" });
+  });
+
+  it("stops at the monthly budget", async () => {
+    const ids = Array.from({ length: 10 }, () => addJob());
+    const perJob = (await estimate()).cost / 10;
+    updateSettings(db, { scoring: { monthlyBudget: perJob * 3 } }, "ui");
+    const result = await auto(ids);
+    expect(result && "stats" in result && result.stats).toMatchObject({ stopped: expect.stringContaining("budget") });
+    if (result && "stats" in result) expect(result.stats.ai).toBeLessThan(10);
+  });
+
+  it("runs several requests at once, as many as Settings say", async () => {
+    updateSettings(db, { scoring: { concurrency: 3 } }, "ui");
+    const ids = Array.from({ length: 8 }, () => addJob());
+    let active = 0;
+    let most = 0;
+    const provider = await openRouter();
+    const slow: Provider = {
+      ...provider,
+      async ask(...args) {
+        most = Math.max(most, ++active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        active--;
+        return provider.ask(...args);
+      },
+    };
+    await scoreAfterFetch(db, ids, { provider: slow, profile });
+    expect(most).toBe(3);
+  });
+
+  it("waits as long as a rate limit asks, then retries", async () => {
+    addJob();
+    const limited = () => new Response("{}", { status: 429, headers: { "retry-after": "0" } });
+    const answers = [limited(), limited(), limited(), fit()];
+    reply = () => answers.shift()!;
+    expect(await score()).toMatchObject({ ai: 1, stopped: null });
+    expect(requests).toHaveLength(4);
+  });
+});
+
+function toNormalized(row: typeof jobs.$inferSelect): NormalizedJob {
+  const { source, externalId, company, title, location, remote, url, applyUrl } = row;
+  const { descriptionHtml, descriptionText, postedAt, language, yearsRequired } = row;
+  return {
+    ...{ source, externalId, company, title, location, remote, url, applyUrl },
+    ...{ descriptionHtml: descriptionHtml ?? "", descriptionText: descriptionText ?? "", postedAt },
+    ...{ language: language === "fr" ? "fr" : "en", yearsRequired },
+  } satisfies NormalizedJob;
+}
+
+function normalized(values: Partial<NormalizedJob> & Pick<NormalizedJob, "source" | "externalId">): NormalizedJob {
+  return {
+    company: "Acme",
+    title: "Software Engineer",
+    location: "Toronto",
+    remote: false,
+    url: "https://example.com",
+    applyUrl: null,
+    descriptionHtml: "",
+    descriptionText: REACT_JOB,
+    postedAt: new Date(),
+    language: "en",
+    yearsRequired: null,
+    ...values,
+  };
+}
+
+describe("calibration", () => {
+  const posting = readFileSync(new URL("./fixtures/or-preferably.txt", import.meta.url), "utf8");
+
+  it("tells the AI how to read \"or\" lists, preferred items and apply-anyway lines, with a fixed scale", () => {
+    const system = buildSystemPrompt(profile);
+    expect(system).toContain('A list joined by "or" ("C++, C#, or Java"');
+    expect(system).toContain("It's a gap only when none is met.");
+    expect(system).toMatch(/Preferred items \("preferably", "nice to have", "an asset"/);
+    expect(system).toContain("encourages people to apply without meeting every qualification");
+    expect(system).toContain("Projects are real evidence of a skill");
+    expect(system).toContain("Say so in domainMatch.");
+    expect(system).toContain("Notes never lower the score.");
+    for (const band of ["85-100: strong match. Apply first.", "70-84: good match. Apply.", "55-69: stretch. Apply if there's time.", "0-54: weak match. Skip."]) {
+      expect(system).toContain(band);
+    }
+  });
+
+  it("sends the \"or\" requirement, the preferred lines, the apply-anyway line and the hybrid days, without the benefits", async () => {
+    addJob({ title: "Software Developer", company: "LearnCo", descriptionText: posting });
+    await score();
+    const message: string = requests[0]?.body.messages.at(-1).content;
+    expect(message).toContain("at least one of C++, C#, or Java");
+    expect(message).toContain("Preferably, experience with AWS");
+    expect(message).toContain("Kubernetes is a nice to have");
+    expect(message).toContain("we encourage you to apply anyway");
+    expect(message).toContain("3 days a week");
+    expect(message).not.toContain("dental");
+    expect(message).not.toContain("equal opportunity");
+  });
+
+  it("saves the domain match and notes apart from the gaps", async () => {
+    const id = addJob({ descriptionText: posting });
+    reply = () =>
+      fit({
+        domainMatch: "Education technology, like your school platform work.",
+        gaps: ["Nice to have: AWS"],
+        notes: ["Hybrid, 3 days a week in Kitchener"],
+        score: 78,
+      });
+    await score();
+    expect(getJob(db, id)).toMatchObject({
+      fitScore: 78,
+      fitDetails: {
+        domainMatch: "Education technology, like your school platform work.",
+        gaps: ["Nice to have: AWS"],
+        notes: ["Hybrid, 3 days a week in Kitchener"],
+      },
+    });
+  });
+
+  it("asks for notes and domainMatch in every answer", async () => {
+    addJob();
+    reply = () => ({ text: JSON.stringify({ ...FIT, notes: undefined, domainMatch: undefined }) });
+    expect(await score()).toMatchObject({ ai: 0, failed: 1 });
+  });
+});
+
+describe("match and priority labels", () => {
+  it.each([
+    [100, "Strong"],
+    [85, "Strong"],
+    [84, "Good"],
+    [70, "Good"],
+    [69, "Stretch"],
+    [55, "Stretch"],
+    [54, "Weak"],
+    [0, "Weak"],
+    [null, null],
+  ])("calls a match of %s %s", (score, label) => expect(getMatchLabel(score)).toBe(label));
+
+  it("turns priority into High, Medium or Low with the thresholds in Settings", () => {
+    const { scoring } = DEFAULT_SETTINGS;
+    expect([45, 40, 39.9, 20, 19.9, 0, null].map((p) => getPriorityLevel(p, scoring))).toEqual([
+      "High",
+      "High",
+      "Medium",
+      "Medium",
+      "Low",
+      "Low",
+      null,
+    ]);
+    expect(getPriorityLevel(45, { priorityHighMin: 50, priorityMediumMin: 30 })).toBe("Medium");
+  });
+
+  it("refuses a High threshold that isn't above Medium", () =>
+    expect(() => updateSettings(db, { scoring: { priorityHighMin: 20 } }, "ui")).toThrow());
+
+  it("sorts by match alone, with unscored jobs last", () => {
+    const now = new Date("2026-01-10T12:00:00Z");
+    const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+    const oldBest = addJob({ fitScore: 90, postedAt: ago(300) });
+    const freshGood = addJob({ fitScore: 75, postedAt: ago(2) });
+    const unscored = addJob({ postedAt: ago(1) });
+    expect(listJobs(db, { sort: "match" }, now).map((job) => job.id)).toEqual([oldBest, freshGood, unscored]);
+    expect(listJobs(db, {}, now).map((job) => job.id)).toEqual([freshGood, oldBest, unscored]);
+  });
 });

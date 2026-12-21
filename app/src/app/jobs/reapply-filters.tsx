@@ -47,15 +47,15 @@ export function ReapplyFilters() {
   const open = () =>
     run(async () => {
       const changes = await previewFilterChanges();
-      if (changes.skip.length + changes.restore.length > 0) setPreview(changes);
+      if (changes.skip.length + changes.tooOld.length + changes.restore.length > 0) setPreview(changes);
       else toast.success("Nothing to change. Every job already follows your filters.");
     });
 
   const apply = () =>
     run(async () => {
-      const { skipped, restored } = await applyFilters();
+      const { skipped, tooOld, restored } = await applyFilters();
       setPreview(null);
-      toast.success(`${skipped} skipped, ${restored} brought back`);
+      toast.success(`${skipped} skipped, ${tooOld} too old, ${restored} brought back`);
     });
 
   return (
@@ -68,7 +68,8 @@ export function ReapplyFilters() {
           <AlertDialogContent title="Re-apply filters">
             <AlertDialogDescription asChild>
               <div className="mt-2 space-y-3 text-sm text-muted-foreground">
-                <JobList label="to skip" jobs={preview.skip} />
+                <JobList label="to skip (filters)" jobs={preview.skip} />
+                <JobList label="to skip (too old)" jobs={preview.tooOld} />
                 <JobList label="to bring back" jobs={preview.restore} />
                 <p>
                   Nothing is deleted. Jobs you applied to, shortlisted, skipped or added yourself stay as they are.

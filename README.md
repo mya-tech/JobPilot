@@ -66,13 +66,20 @@ The Profile page shows all of it, with a list of gaps. In code, anything written
 - **Updates:** a job seen before is updated and keeps its first-seen date. A job that leaves its board is marked closed, never deleted.
 - **Duplicates:** the same job found through two sources is listed once. The company's own board comes first, because it has the real apply link.
 - **Filters:** they apply when a job is first saved. After changing them, "Re-apply filters" shows what would change, then marks the other jobs as "skipped (filter)". Nothing is deleted: loosen the filters and click it again to get jobs back. Jobs with an application, jobs you shortlisted or skipped, and jobs you added yourself are never touched. The experience limit, if turned on, only applies here.
+- **Maximum age:** jobs older than the limit in Settings (30 days by default) are marked "skipped (too old)". The age counts from the posted date, or the first-seen date if that's unknown. Fetch does this for new jobs, and "Re-apply filters" shows the count and does it for all of them. Raise the limit and re-apply to get them back. The same jobs as above are never touched.
+- **Partial descriptions:** Adzuna jobs and descriptions under 800 characters get a "Partial description" badge. On the job's page, "Paste full description" replaces the excerpt with the text you copied from the posting, and scores the job again with it. Later fetches keep your text. JobPilot never opens Adzuna's redirect pages. When a company board has the same job, its full description is the one shown.
+- **Copy:** the description has a Copy button, for plain text.
 - **Errors:** one company failing doesn't stop the others. Its error is shown on the watchlist.
 - **Add a job by link:** links to Greenhouse, Lever, Ashby and Workday are read automatically. Any other site is saved as a link without being opened, and you fill in the details.
 - **Mark as applied:** on a job's page, for applications made outside JobPilot. It blocks a second application to the same job, including through a copy from another source. "Undo applied" fixes a misclick. The change log keeps what was removed.
 
 ### Scoring and the Today page
 
-"Score jobs" gives each open, unscored job a fit score from 0 to 100, with reasons and gaps.
+"Score jobs" gives each open, unscored job a match score from 0 to 100, with reasons, gaps and notes. It's shown as "72 · Good": 85+ Strong, 70–84 Good, 55–69 Stretch, below 55 Weak.
+
+- **After each fetch:** the new jobs that pass the filters are scored automatically, within the budget. The Fetch button shows the progress, and its message says how many were scored and for how much. Settings has an off switch.
+- **One job:** "Score this job" on any job's page, including jobs you applied to, always asks the AI (about a tenth of a cent). "Score jobs" still skips applied jobs.
+- **Speed:** 5 requests at the same time by default (Settings, 1 to 10). A rate limit is retried up to 3 times, waiting as long as the provider asks.
 
 - **Provider:** OpenRouter by default, with `anthropic/claude-haiku-5.5`. Settings can change the model, or switch to Anthropic directly. Each needs its own key in `.env.local` (see `.env.example`). Without it, the Score button says which key to add.
 
@@ -83,6 +90,7 @@ The Profile page shows all of it, with a list of gaps. In code, anything written
 - **Free check first:** a posting that mentions none of my skills gets a 10 without using the AI. Short excerpts and entry-level postings always go to the AI.
 - **Scored once:** again only if the description changes. Changing the profile doesn't re-score anything.
 - **Internships:** at most 25, unless recent graduates can apply. The Jobs page can show or hide them.
-- **Priority:** fit × freshness weight × watchlist boost, worked out each time it's shown. A job's age counts from its posted date, or from when it was first seen if that's unknown.
+- **Priority:** match × freshness weight × watchlist boost × 1.3 if you shortlisted the job, worked out each time it's shown. Lists show it as High, Medium or Low (thresholds in Settings, set so about the top 15% are High), with the number in a tooltip and on the job's page. A job's age counts from its posted date, or from when it was first seen if that's unknown.
+- **Jobs table:** Job · Location · Posted · Match · Priority · Status. Sort by "Apply first" (priority, the default), "Best match" or "Newest"; unscored jobs come last. A "Fresh" tag marks jobs from the last 24 hours. On a phone, location and posted date move under the title.
 
-The Today page shows the ten unreviewed jobs with the highest priority.
+The Today page shows the jobs you shortlisted and haven't applied to yet, then the ten unreviewed jobs with the highest priority.

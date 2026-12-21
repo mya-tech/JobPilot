@@ -29,6 +29,13 @@
       "when": 1797746053227,
       "tag": "0003_fit_scoring",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797812108878,
+      "tag": "0004_partial_descriptions",
+      "breakpoints": true
     }
   ]
 }

@@ -11,7 +11,6 @@ import { isWorthScoring } from "./precheck";
 import { createProvider, getMissingKey, type Provider, ProviderError } from "./providers";
 import { getPriority, getTier } from "./priority";
 
-const CONCURRENCY = 4;
 const PRECHECK_SCORE = 10;
 /** Stops before the run would count as interrupted and a second one could start. */
 const MAX_DURATION_MS = STALE_AFTER_MS - 3 * 60_000;
@@ -45,17 +44,38 @@ export interface ScoringStats {
 
 type Job = typeof jobs.$inferSelect;
 
-/** Open, not skipped, no application, and not scored yet with this description. Most urgent first. */
-function getJobsToScore(db: Db): Job[] {
+export interface ScoringOptions {
+  /** A fake in tests. */
+  provider?: Provider;
+  profile?: UsableProfile;
+  /** Only these jobs, if they need a score. */
+  jobIds?: number[];
+  /**
+   * Scores `jobIds` by the AI whatever their status, application or current score.
+   * For "Score this job".
+   */
+  force?: boolean;
+}
+
+/**
+ * Open, not skipped, no application, and not scored yet with this description,
+ * unless forced. Most urgent first.
+ */
+function getJobsToScore(db: Db, { jobIds, force = false }: ScoringOptions = {}): Job[] {
   const { freshness } = getSettings(db);
   const boosts = getBoosts(db);
   const urgency = (job: Job) =>
-    getPriority(100, getTier(job, freshness), boosts.get(job.companyKey) ?? 1, freshness);
+    getPriority(100, getTier(job, freshness), boosts.get(job.companyKey) ?? 1, freshness, job.status === "shortlisted");
+  const chosen = jobIds ? inArray(jobs.id, jobIds) : undefined;
+  if (force) {
+    return db.select().from(jobs).where(and(chosen, ne(jobs.descriptionText, ""))).all();
+  }
   return db
     .select()
     .from(jobs)
     .where(
       and(
+        chosen,
         isNull(jobs.closedAt),
         isNull(jobs.duplicateOfId),
         inArray(jobs.status, ["new", "shortlisted"]),
@@ -77,14 +97,14 @@ const getBoosts = (db: Db) =>
       .map(({ key, boost }) => [key, boost]),
   );
 
-function plan(db: Db, profile: UsableProfile, prices: Prices) {
+function plan(db: Db, profile: UsableProfile, prices: Prices, options: ScoringOptions = {}) {
   const system = buildSystemPrompt(profile);
   const free: Job[] = [];
   const ai: { job: Job; message: string; estimate: number }[] = [];
-  for (const job of getJobsToScore(db)) {
+  for (const job of getJobsToScore(db, options)) {
     const description = cleanDescription(job.descriptionText);
-    // The title counts too: "React Developer" says a lot.
-    if (!isWorthScoring(`${job.title}\n${description}`, profile)) {
+    // The title counts too: "React Developer" says a lot. When I ask for one job, I want the AI's view.
+    if (!options.force && !isWorthScoring(`${job.title}\n${description}`, profile)) {
       free.push(job);
       continue;
     }
@@ -125,15 +145,12 @@ export async function estimateScoring(
  * Scores every job that needs it. Each score and its cost are saved right away, so
  * an interrupted run loses nothing and the next one continues where it stopped.
  */
-export async function runScoring(
-  db: Db,
-  given?: Provider,
-  profile: UsableProfile = getUsableProfile(),
-): Promise<ScoringStats> {
-  const provider = given ?? (await createProvider(getSettings(db).ai));
+export async function runScoring(db: Db, options: ScoringOptions = {}): Promise<ScoringStats> {
+  const provider = options.provider ?? (await createProvider(getSettings(db).ai));
+  const profile = options.profile ?? getUsableProfile();
   const startedAt = Date.now();
-  const { system, free, ai: queue, cost: estimatedCost } = plan(db, profile, provider.prices);
-  const { monthlyBudget } = getSettings(db).scoring;
+  const { system, free, ai: queue, cost: estimatedCost } = plan(db, profile, provider.prices, options);
+  const { monthlyBudget, concurrency } = getSettings(db).scoring;
   const spentBefore = getMonthlySpend(db);
   const stats: ScoringStats = {
     total: free.length + queue.length,
@@ -210,7 +227,7 @@ export async function runScoring(
     }
     saveRun();
     // The first one alone, because the others can only read the cache once it's written.
-    if (await scoreNext()) await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    if (await scoreNext()) await Promise.all(Array.from({ length: concurrency }, worker));
   } catch (error) {
     saveRun({
       status: "failed",
@@ -221,6 +238,30 @@ export async function runScoring(
   }
   saveRun({ status: "ok", finishedAt: new Date() });
   return stats;
+}
+
+export type AutoScoring = { stats: ScoringStats } | { skipped: string };
+
+/**
+ * Scores the new jobs of a fetch, with the same rules and budget as a full run.
+ * Null when it's turned off or there's nothing new. Never throws: the fetch
+ * itself worked, so a problem here is only reported.
+ */
+export async function scoreAfterFetch(
+  db: Db,
+  jobIds: number[],
+  options: Pick<ScoringOptions, "provider" | "profile"> = {},
+): Promise<AutoScoring | null> {
+  const { scoring, ai } = getSettings(db);
+  if (!scoring.autoScoreAfterFetch || jobIds.length === 0) return null;
+  const missingKey = options.provider ? null : getMissingKey(ai);
+  if (missingKey) return { skipped: `Not scored: add ${missingKey} to .env.local` };
+  try {
+    return { stats: await runScoring(db, { ...options, jobIds }) };
+  } catch (error) {
+    console.error("Scoring after the fetch failed:", error);
+    return { skipped: `Not scored: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }
 
 /** The last finished run, to show what it really cost. */

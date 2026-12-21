@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { applications, companies, type JOB_STATUSES, jobs, SENT_STATUSES } from "../db/schema";
+import { AUTO_SKIPPED, applications, companies, type JOB_STATUSES, jobs, SENT_STATUSES } from "../db/schema";
 import { getPriority, getTier } from "../scoring/priority";
 import { getSettings } from "../settings/store";
 import { normalizeText } from "../text";
@@ -13,8 +13,11 @@ export interface JobFilters {
   remote?: boolean;
   closed?: boolean;
   internship?: boolean;
-  /** "priority" puts jobs without a score last. */
-  sort?: "newest" | "priority";
+  /**
+   * "priority" (the default) and "match" put jobs without a score last, newest
+   * first. "match" is the score alone, without freshness or boosts.
+   */
+  sort?: "newest" | "priority" | "match";
 }
 
 const listColumns = {
@@ -31,21 +34,31 @@ const listColumns = {
   applicationStatus: applications.status,
   fitScore: jobs.fitScore,
   fitDetails: jobs.fitDetails,
+  source: jobs.source,
+  descriptionLength: sql<number>`length(${jobs.descriptionText})`,
+  descriptionByMe: jobs.descriptionByMe,
   boost: companies.boost,
 };
+
+/** Shorter than this, a description is probably an excerpt. */
+export const PARTIAL_UNDER = 800;
+
+/** Adzuna only gives an excerpt, and some boards give very little. Unless I pasted the full text. */
+export const isPartial = (job: { source: string; descriptionLength: number; descriptionByMe: boolean }) =>
+  !job.descriptionByMe && (job.source === "adzuna" || job.descriptionLength < PARTIAL_UNDER);
 
 /** The title is all there is until the AI has read the posting. */
 const isInternship = ({ title, fitDetails }: Pick<typeof jobs.$inferSelect, "title" | "fitDetails">) =>
   fitDetails?.method === "ai" ? fitDetails.roleLevel === "intern" : isInternshipTitle(title);
 
 /**
- * Newest first by default, with each job's tier and priority right now. Left out:
- * duplicates, because their original is in the list, and jobs skipped by the
- * filters, unless I ask for them.
+ * Highest priority first by default, with each job's tier and priority right now.
+ * Left out: duplicates, because their original is in the list, and jobs skipped
+ * automatically (by the filters or for age), unless I ask for them.
  */
 export function listJobs(
   db: Db,
-  { search = "", status, remote, closed = false, internship, sort = "newest" }: JobFilters = {},
+  { search = "", status, remote, closed = false, internship, sort = "priority" }: JobFilters = {},
   now = new Date(),
 ) {
   const rows = db
@@ -59,7 +72,7 @@ export function listJobs(
     .where(
       and(
         isNull(jobs.duplicateOfId),
-        status ? undefined : or(ne(jobs.status, "filtered"), isNotNull(applications.id)),
+        status ? undefined : or(notInArray(jobs.status, [...AUTO_SKIPPED]), isNotNull(applications.id)),
         closed ? isNotNull(jobs.closedAt) : isNull(jobs.closedAt),
         status === "applied" ? isNotNull(applications.id) : undefined,
         status && status !== "applied" ? and(eq(jobs.status, status), isNull(applications.id)) : undefined,
@@ -82,15 +95,28 @@ export function listJobs(
     })
     .map(({ boost, ...job }) => {
       const tier = getTier(job, freshness, now);
-      const priority = job.fitScore === null ? null : getPriority(job.fitScore, tier, boost ?? 1, freshness);
-      return { ...job, tier, priority };
+      const shortlisted = job.status === "shortlisted";
+      const priority =
+        job.fitScore === null ? null : getPriority(job.fitScore, tier, boost ?? 1, freshness, shortlisted);
+      return { ...job, tier, priority, partial: isPartial(job) };
     });
-  return sort === "priority" ? found.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1)) : found;
+  // Sorting is stable, so jobs without a score keep the newest-first order.
+  if (sort === "priority") return found.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1));
+  if (sort === "match") return found.sort((a, b) => (b.fitScore ?? -1) - (a.fitScore ?? -1));
+  return found;
 }
 
 export type ListedJob = ReturnType<typeof listJobs>[number];
 
 export const getJob = (db: Db, id: number) => db.select().from(jobs).where(eq(jobs.id, id)).get();
+
+/** One job's priority right now, as the list works it out. Null when it has no score. */
+export function getJobPriority(db: Db, job: typeof jobs.$inferSelect, now = new Date()): number | null {
+  if (job.fitScore === null) return null;
+  const { freshness } = getSettings(db);
+  const boost = db.select({ boost: companies.boost }).from(companies).where(eq(companies.companyKey, job.companyKey)).get();
+  return getPriority(job.fitScore, getTier(job, freshness, now), boost?.boost ?? 1, freshness, job.status === "shortlisted");
+}
 
 /** The same job found through other sources. */
 export const getDuplicates = (db: Db, id: number) =>

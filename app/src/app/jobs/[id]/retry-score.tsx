@@ -10,13 +10,13 @@ export function RetryScore({ jobId }: { jobId: number }) {
   return (
     <Button
       variant="outline"
-      className="mt-3"
+      size="sm"
       disabled={saving}
       onClick={() =>
         startSaving(async () => {
           try {
             await retryJobScore(jobId);
-            toast.success("It will be scored in the next run");
+            toast.success("It will be scored in the next run, or use “Score again” now");
           } catch {
             toast.error("Not saved. Check the terminal running JobPilot for the error.");
           }

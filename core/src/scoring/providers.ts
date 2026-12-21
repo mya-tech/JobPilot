@@ -111,6 +111,17 @@ const OPENROUTER_MESSAGES: Record<number, string> = {
 };
 /** Worth a second try: rate limited, provider down or busy, timed out. */
 const RETRY_STATUSES = new Set([408, 429, 502, 503, 504]);
+const MAX_ATTEMPTS = 4;
+/** The longest wait a Retry-After header can ask for. Longer, and the run stops instead. */
+const MAX_RETRY_AFTER_MS = 30_000;
+
+/** Seconds from the Retry-After header, or a growing default wait. */
+function getRetryDelay(response: Response, attempt: number, retryDelayMs: number) {
+  const seconds = Number(response.headers.get("retry-after"));
+  return response.headers.has("retry-after") && Number.isFinite(seconds) && seconds >= 0
+    ? Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)
+    : retryDelayMs * attempt;
+}
 
 /**
  * OpenRouter's OpenAI-style chat completions. Its prices come from its model
@@ -139,7 +150,7 @@ async function openRouter(apiKey: string, model: string, options: ProviderOption
           signal: AbortSignal.timeout(90_000),
         });
       } catch (error) {
-        if (attempt < 3) {
+        if (attempt < MAX_ATTEMPTS) {
           await sleep(retryDelayMs * attempt);
           continue;
         }
@@ -147,8 +158,8 @@ async function openRouter(apiKey: string, model: string, options: ProviderOption
       }
       const json: unknown = await response.json().catch(() => ({}));
       if (response.ok) return json;
-      if (RETRY_STATUSES.has(response.status) && attempt < 3) {
-        await sleep(retryDelayMs * attempt);
+      if (RETRY_STATUSES.has(response.status) && attempt < MAX_ATTEMPTS) {
+        await sleep(getRetryDelay(response, attempt, retryDelayMs));
         continue;
       }
       const message = openRouterResponse.safeParse(json).data?.error?.message ?? response.statusText;

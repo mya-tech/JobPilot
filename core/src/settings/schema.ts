@@ -21,11 +21,21 @@ const sections = {
     excludeKeywords: keywordList,
     skipAboveYearsEnabled: z.boolean(),
     skipAboveYears: number().int().min(0).max(50),
+    /** Older jobs are skipped as "too old". Counted from the posting date, or the day it was found. */
+    maxJobAgeDays: number().int().min(1).max(365),
   }),
   scoring: z.object({
     minFitScore: score,
     /** US dollars per calendar month in Toronto. Scoring stops when it's reached. */
     monthlyBudget: number().min(0).max(1000),
+    /** Scores the new jobs of each fetch. */
+    autoScoreAfterFetch: z.boolean(),
+    /** Requests sent to the AI at the same time. */
+    concurrency: number().int().min(1).max(10),
+    /** Priority at or above this is "High". Set so about the top 15% are. */
+    priorityHighMin: number().min(0).max(300),
+    /** Priority at or above this is "Medium". Below is "Low". */
+    priorityMediumMin: number().min(0).max(300),
   }),
   ai: z.object({
     provider: z.enum(AI_PROVIDERS),
@@ -71,14 +81,14 @@ export const settingsSchema = z.object(sections).superRefine((s, ctx) => {
     ctx.addIssue({
       code: "custom",
       path: ["freshness", "importantMaxHours"],
-      message: "Must be higher than the Priority limit",
+      message: "Must be higher than the Fresh limit",
     });
   }
   if (normalMaxHours <= importantMaxHours) {
     ctx.addIssue({
       code: "custom",
       path: ["freshness", "normalMaxHours"],
-      message: "Must be higher than the Important limit",
+      message: "Must be higher than the Recent limit",
     });
   }
   // OpenRouter ids have the maker in front, "anthropic/claude-haiku-5.5". Anthropic's don't.
@@ -87,6 +97,13 @@ export const settingsSchema = z.object(sections).superRefine((s, ctx) => {
       code: "custom",
       path: ["ai", "scoringModel"],
       message: `Not a ${s.ai.provider === "openrouter" ? "OpenRouter" : "Anthropic"} model id, e.g. ${DEFAULT_SCORING_MODELS[s.ai.provider]}`,
+    });
+  }
+  if (s.scoring.priorityHighMin <= s.scoring.priorityMediumMin) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["scoring", "priorityHighMin"],
+      message: "Must be higher than the Medium threshold",
     });
   }
   if (s.caps.hardMax < s.caps.dailyCap) {
@@ -154,8 +171,16 @@ export const DEFAULT_SETTINGS: Settings = {
     excludeKeywords: ["senior", "sr", "staff", "lead", "principal", "manager", "director"],
     skipAboveYearsEnabled: false,
     skipAboveYears: 5,
+    maxJobAgeDays: 30,
   },
-  scoring: { minFitScore: 60, monthlyBudget: 5 },
+  scoring: {
+    minFitScore: 60,
+    monthlyBudget: 5,
+    autoScoreAfterFetch: true,
+    concurrency: 5,
+    priorityHighMin: 40,
+    priorityMediumMin: 20,
+  },
   ai: { provider: "openrouter", scoringModel: DEFAULT_SCORING_MODELS.openrouter },
   freshness: {
     priorityMaxHours: 24,

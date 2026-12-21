@@ -1,7 +1,7 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { companies, jobs } from "../db/schema";
+import { AUTO_SKIPPED, companies, jobs } from "../db/schema";
 import { ADAPTERS } from "../sources";
 import { getJson, type HttpOptions } from "../sources/http";
 import { type NormalizedJob, normalizeJob, webUrl } from "../sources/normalize";
@@ -110,7 +110,10 @@ export async function addJobByUrl(db: Db, input: string, http?: HttpOptions): Pr
   if (saved) {
     // I want this one, so the filters no longer apply to it.
     db.update(jobs).set({ addedByMe: true }).where(eq(jobs.id, saved.id)).run();
-    db.update(jobs).set({ status: "new" }).where(and(eq(jobs.id, saved.id), eq(jobs.status, "filtered"))).run();
+    db.update(jobs)
+      .set({ status: "new" })
+      .where(and(eq(jobs.id, saved.id), inArray(jobs.status, [...AUTO_SKIPPED])))
+      .run();
     return { id: saved.id, result: "already saved" };
   }
 
@@ -186,4 +189,31 @@ export function updateManualJob(db: Db, id: number, input: unknown) {
     },
     { behavior: "immediate" },
   );
+}
+
+export const pastedDescriptionSchema = z
+  .string()
+  .trim()
+  .min(200, "Paste the whole description, at least 200 characters")
+  .max(100_000, "That's too long for one description");
+
+/**
+ * Replaces an excerpt with the full description I copied from the posting. Works
+ * on any job, and a fetch won't put the excerpt back. The next score uses it.
+ */
+export function pasteDescription(db: Db, id: number, input: unknown): void {
+  const description = pastedDescriptionSchema.parse(input);
+  const { changes } = db
+    .update(jobs)
+    .set({
+      descriptionText: description,
+      // Only the text is shown, and HTML from a paste can't be trusted.
+      descriptionHtml: "",
+      language: detectLanguage(description),
+      yearsRequired: extractYearsRequired(description),
+      descriptionByMe: true,
+    })
+    .where(eq(jobs.id, id))
+    .run();
+  if (changes === 0) throw new Error("This job doesn't exist");
 }

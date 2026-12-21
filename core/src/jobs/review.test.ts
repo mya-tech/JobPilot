@@ -6,7 +6,7 @@ import { applicationEvents, applications, changeLog, jobs } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import { updateSettings } from "../settings/store";
 import { getJob, listJobs } from "./list";
-import { previewFilters, reapplyFilters, reviewJob } from "./review";
+import { previewFilters, reapplyFilters, reviewJob, skipOldJobs } from "./review";
 
 let db: Db;
 beforeEach(() => {
@@ -27,6 +27,8 @@ const excludeKeywords = (words: string[]) =>
   updateSettings(db, { filters: { excludeKeywords: words } }, "ui");
 const log = (action: string) => db.select().from(changeLog).where(eq(changeLog.action, action)).all();
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3_600_000);
+
 describe("re-apply filters", () => {
   it("previews without changing anything, then skips and logs", () => {
     const senior = addJob("Senior Software Engineer");
@@ -34,14 +36,14 @@ describe("re-apply filters", () => {
     expect(previewFilters(db).skip.map((job) => job.id)).toEqual([senior]);
     expect(status(senior)).toBe("new");
 
-    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 1, restored: 0 });
+    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 1, tooOld: 0, restored: 0 });
     expect([status(senior), status(junior)]).toEqual(["filtered", "new"]);
     expect(log("reapply_filters")[0]?.after).toMatchObject({ skipped: [senior], restored: [] });
     expect(listJobs(db).map((job) => job.id)).toEqual([junior]);
     expect(listJobs(db, { status: "filtered" }).map((job) => job.id)).toEqual([senior]);
 
     // Nothing left to do, so nothing to log.
-    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 0, restored: 0 });
+    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 0, tooOld: 0, restored: 0 });
     expect(log("reapply_filters")).toHaveLength(1);
   });
 
@@ -50,7 +52,7 @@ describe("re-apply filters", () => {
     const byMe = addJob("Senior Software Developer", { status: "skipped" });
     reapplyFilters(db, "ui");
     excludeKeywords([]);
-    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 0, restored: 1 });
+    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 0, tooOld: 0, restored: 1 });
     expect([status(byFilter), status(byMe)]).toEqual(["new", "skipped"]);
   });
 
@@ -62,7 +64,42 @@ describe("re-apply filters", () => {
     addJob("Senior Software Engineer", { status: "shortlisted" });
     addJob("Senior Software Engineer", { addedByMe: true });
     addJob("Senior Software Engineer", { source: "manual" });
-    expect(previewFilters(db)).toEqual({ skip: [], restore: [] });
+    addJob("Software Engineer", { status: "shortlisted", postedAt: daysAgo(90) });
+    addJob("Software Engineer", { status: "skipped", postedAt: daysAgo(90) });
+    const oldApplied = addJob("Software Engineer", { postedAt: daysAgo(90) });
+    markApplied(db, oldApplied, { date: "2026-01-05", note: "" });
+    expect(previewFilters(db)).toEqual({ skip: [], tooOld: [], restore: [] });
+  });
+
+  it("skips jobs older than the maximum age, by posted date or else first seen", () => {
+    const fresh = addJob("Software Engineer", { postedAt: daysAgo(10) });
+    const old = addJob("Software Engineer", { postedAt: daysAgo(45) });
+    const oldUnknown = addJob("Software Engineer", { postedAt: null, firstSeenAt: daysAgo(31) });
+    const oldSenior = addJob("Senior Software Engineer", { postedAt: daysAgo(45) });
+    const changes = previewFilters(db);
+    expect(changes.tooOld.map((job) => job.id)).toEqual([old, oldUnknown]);
+    // Failing the filters wins, so loosening the age alone doesn't bring it back.
+    expect(changes.skip.map((job) => job.id)).toEqual([oldSenior]);
+
+    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 1, tooOld: 2, restored: 0 });
+    expect([status(fresh), status(old), status(oldUnknown)]).toEqual(["new", "too_old", "too_old"]);
+    expect(log("reapply_filters")[0]?.after).toMatchObject({ tooOld: [old, oldUnknown] });
+    expect(listJobs(db).map((job) => job.id)).toEqual([fresh]);
+
+    updateSettings(db, { filters: { maxJobAgeDays: 60 } }, "ui");
+    expect(reapplyFilters(db, "ui")).toEqual({ skipped: 0, tooOld: 0, restored: 2 });
+    expect(status(old)).toBe("new");
+  });
+
+  it("skips new jobs that got too old after a fetch, and logs it", () => {
+    const old = addJob("Software Engineer", { postedAt: daysAgo(45) });
+    addJob("Software Engineer", { postedAt: daysAgo(45), status: "shortlisted" });
+    addJob("Software Engineer", { postedAt: daysAgo(2) });
+    expect(skipOldJobs(db, "ui")).toBe(1);
+    expect(status(old)).toBe("too_old");
+    expect(log("skip_old_jobs")[0]?.after).toMatchObject({ tooOld: [old] });
+    expect(skipOldJobs(db, "ui")).toBe(0);
+    expect(log("skip_old_jobs")).toHaveLength(1);
   });
 
   it("uses the experience limit only when it's on", () => {

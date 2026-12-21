@@ -2,11 +2,14 @@
 
 import { AlreadyAppliedError, markApplied, NothingToUndoError, undoApplied } from "@jobpilot/core/applications";
 import { getDb } from "@jobpilot/core/db";
-import { type AddedJob, addJobByUrl, type JobDetails, updateManualJob } from "@jobpilot/core/jobs/manual";
+import { getJob } from "@jobpilot/core/jobs";
+import { type AddedJob, addJobByUrl, type JobDetails, pasteDescription, updateManualJob } from "@jobpilot/core/jobs/manual";
 import { type FilterChanges, previewFilters, reapplyFilters, retryScore, reviewJob } from "@jobpilot/core/jobs/review";
 import { KnowledgeError } from "@jobpilot/core/knowledge/full";
-import { estimateScoring, type ScoringEstimate } from "@jobpilot/core/scoring";
+import { RunAlreadyRunningError } from "@jobpilot/core/runs";
+import { estimateScoring, runScoring, type ScoringEstimate } from "@jobpilot/core/scoring";
 import { UnknownModelError } from "@jobpilot/core/scoring/cost";
+import { MissingKeyError } from "@jobpilot/core/scoring/providers";
 import { HttpError } from "@jobpilot/core/sources/http";
 import { revalidatePath } from "next/cache";
 import { z, ZodError } from "zod";
@@ -16,7 +19,17 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 /** Turns the mistakes I can fix into a message. Anything else is a bug, and is thrown. */
 function toError(error: unknown, invalid: (message: string) => string = (message) => message) {
   if (error instanceof ZodError) return { ok: false as const, error: invalid(error.issues[0]?.message ?? "Invalid") };
-  const expected = [AlreadyAppliedError, NothingToUndoError, KnowledgeError, UnknownModelError];
+  if (error instanceof HttpError) {
+    return { ok: false as const, error: "OpenRouter's price list couldn't be read. Is the internet connection working?" };
+  }
+  const expected = [
+    AlreadyAppliedError,
+    NothingToUndoError,
+    KnowledgeError,
+    UnknownModelError,
+    MissingKeyError,
+    RunAlreadyRunningError,
+  ];
   if (expected.some((type) => error instanceof type)) {
     return { ok: false as const, error: (error as Error).message };
   }
@@ -74,7 +87,7 @@ export async function previewFilterChanges(): Promise<FilterChanges> {
   return previewFilters(getDb());
 }
 
-export async function applyFilters(): Promise<{ skipped: number; restored: number }> {
+export async function applyFilters(): Promise<{ skipped: number; tooOld: number; restored: number }> {
   const result = reapplyFilters(getDb(), "ui");
   revalidatePath("/", "layout");
   return result;
@@ -85,9 +98,6 @@ export async function getScoringEstimate(): Promise<Result<{ estimate: ScoringEs
   try {
     return { ok: true, estimate: await estimateScoring(getDb()) };
   } catch (error) {
-    if (error instanceof HttpError) {
-      return { ok: false, error: "OpenRouter's price list couldn't be read. Is the internet connection working?" };
-    }
     return toError(error);
   }
 }
@@ -95,4 +105,51 @@ export async function getScoringEstimate(): Promise<Result<{ estimate: ScoringEs
 export async function retryJobScore(id: number): Promise<void> {
   retryScore(getDb(), id);
   revalidatePath("/", "layout");
+}
+
+export interface JobScore {
+  score: number | null;
+  cost: number;
+  /** Why it wasn't scored, e.g. the monthly budget. */
+  stopped: string | null;
+}
+
+/** Scores one job by the AI, whatever its status. Costs about a tenth of a cent. */
+async function scoreOne(id: number): Promise<JobScore> {
+  const db = getDb();
+  const stats = await runScoring(db, { jobIds: [id], force: true });
+  return {
+    score: stats.ai > 0 ? (getJob(db, id)?.fitScore ?? null) : null,
+    cost: stats.cost,
+    stopped:
+      stats.total === 0
+        ? "This job has no description to score"
+        : stats.failed > 0
+          ? "The AI gave an unusable answer twice"
+          : stats.stopped,
+  };
+}
+
+export async function scoreJob(id: number): Promise<Result<JobScore>> {
+  try {
+    const result = await scoreOne(z.number().int().parse(id));
+    revalidatePath("/", "layout");
+    return { ok: true, ...result };
+  } catch (error) {
+    return toError(error);
+  }
+}
+
+/** Saves the full description, then scores the job with it. A scoring problem doesn't undo the save. */
+export async function pasteJobDescription(
+  id: number,
+  text: string,
+): Promise<Result<{ scoring: Result<JobScore> }>> {
+  try {
+    pasteDescription(getDb(), z.number().int().parse(id), text);
+  } catch (error) {
+    return toError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, scoring: await scoreJob(id) };
 }

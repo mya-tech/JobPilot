@@ -1,18 +1,23 @@
 import { getApplication } from "@jobpilot/core/applications";
 import { getDb } from "@jobpilot/core/db";
-import { getDuplicates, getJob } from "@jobpilot/core/jobs";
+import { getDuplicates, getJob, getJobPriority, isPartial } from "@jobpilot/core/jobs";
+import { getPriorityLevel } from "@jobpilot/core/scoring/priority";
+import { getSettings } from "@jobpilot/core/settings";
 import { formatAge, formatDate, formatDateTime, toDateInput } from "@jobpilot/core/time";
 import { ExternalLinkIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { JobBadges } from "@/components/badge";
+import { Badge, JobBadges } from "@/components/badge";
+import { CopyButton } from "@/components/copy-button";
 import { Page } from "@/components/page";
 import { ReviewButtons } from "@/components/review-buttons";
 import { Button } from "@/components/ui/button";
 import { EditJob } from "./edit-job";
 import { Fit } from "./fit";
 import { MarkApplied } from "./mark-applied";
+import { PasteDescription } from "./paste-description";
+import { ScoreJob } from "./score-job";
 import { UndoApplied } from "./undo-applied";
 
 function findJob(id: string) {
@@ -29,6 +34,18 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const job = findJob((await params).id);
   const duplicates = getDuplicates(getDb(), job.id);
   const application = getApplication(getDb(), job.id);
+  const partial = isPartial({ ...job, descriptionLength: job.descriptionText.length });
+  const priority = getJobPriority(getDb(), job);
+  const priorityLine = priority !== null && (
+    <p className="mt-1 text-sm">
+      <span className="font-medium">
+        Priority {Math.round(priority)} · {getPriorityLevel(priority, getSettings(getDb()).scoring)}
+      </span>
+      <span className="block text-muted-foreground">
+        Priority combines match, freshness, shortlist and watchlist.
+      </span>
+    </p>
+  );
 
   const details = [
     ["Location", job.location ?? "Unknown"],
@@ -101,7 +118,20 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           )}
         </section>
 
-        {job.fitDetails && <Fit jobId={job.id} score={job.fitScore} details={job.fitDetails} />}
+        {!job.duplicateOfId &&
+          (job.fitDetails ? (
+            <Fit jobId={job.id} score={job.fitScore} details={job.fitDetails} priority={priorityLine}>
+              <ScoreJob jobId={job.id} scored />
+            </Fit>
+          ) : (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-5">
+              <div>
+                <h2 className="text-base font-semibold">Match</h2>
+                <p className="text-sm text-muted-foreground">Not scored yet.</p>
+              </div>
+              <ScoreJob jobId={job.id} scored={false} />
+            </section>
+          ))}
 
         {!job.duplicateOfId && (
           <section className="rounded-xl border p-5">
@@ -141,11 +171,23 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
 
         {job.source !== "manual" && (
           <section className="rounded-xl border p-5">
-            <h2 className="text-base font-semibold">Description</h2>
-            {job.source === "adzuna" && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Adzuna only shares an excerpt. Open the posting to read all of it.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-semibold">
+                Description {partial && <Badge>Partial description</Badge>}
+                {job.descriptionByMe && <Badge>Pasted by you</Badge>}
+              </h2>
+              <CopyButton text={job.descriptionText} />
+            </div>
+            {partial && (
+              <div className="mt-2 space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {job.source === "adzuna"
+                    ? "Adzuna only shares an excerpt."
+                    : "This looks like only part of the description."}{" "}
+                  The score is better with the full text: open the posting, copy it, and paste it here.
+                </p>
+                <PasteDescription jobId={job.id} />
+              </div>
             )}
             {/* Plain text on purpose: the posting's HTML is untrusted. */}
             <div className="mt-3 break-words whitespace-pre-wrap">

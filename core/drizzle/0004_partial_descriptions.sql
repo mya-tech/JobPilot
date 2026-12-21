@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `description_by_me` integer DEFAULT false NOT NULL;

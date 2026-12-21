@@ -87,6 +87,11 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           {draft.filters.skipAboveYearsEnabled && (
             <NumberField label="Skip above (years)" {...field("filters", "skipAboveYears")} />
           )}
+          <NumberField
+            label="Maximum job age (days)"
+            hint="Older jobs are skipped as “too old”, from the posting date or the day they were found. Shortlisted and applied jobs stay."
+            {...field("filters", "maxJobAgeDays")}
+          />
         </Section>
 
         <Section title="Adzuna">
@@ -106,7 +111,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
 
         <Section title="Scoring">
           <NumberField
-            label="Minimum fit score"
+            label="Minimum match score"
             hint="Jobs below this (0–100) aren't tailored or applied to."
             {...field("scoring", "minFitScore")}
           />
@@ -115,6 +120,28 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             hint="Scoring stops when it's reached. 0 turns off paid scoring."
             step={0.5}
             {...field("scoring", "monthlyBudget")}
+          />
+          <SwitchField
+            label="Score new jobs after each fetch"
+            hint="Only jobs that pass your filters, within the monthly budget."
+            {...field("scoring", "autoScoreAfterFetch")}
+          />
+          <NumberField
+            label="High priority from"
+            hint="Priority at or above this is High. About the top 15% of jobs."
+            step={1}
+            {...field("scoring", "priorityHighMin")}
+          />
+          <NumberField
+            label="Medium priority from"
+            hint="Below this is Low. Each job's page shows its priority number."
+            step={1}
+            {...field("scoring", "priorityMediumMin")}
+          />
+          <NumberField
+            label="Requests at the same time"
+            hint="1 to 10. Lower it if the provider keeps hitting its rate limit."
+            {...field("scoring", "concurrency")}
           />
         </Section>
 
@@ -140,26 +167,29 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           />
         </Section>
 
-        <Section title="Freshness" description="Newer jobs come first. Anything older than Normal is Low.">
-          <NumberField label="🔴 Priority: up to (hours)" {...field("freshness", "priorityMaxHours")} />
-          <NumberField label="🟠 Important: up to (hours)" {...field("freshness", "importantMaxHours")} />
-          <NumberField label="🟡 Normal: up to (hours)" {...field("freshness", "normalMaxHours")} />
+        <Section
+          title="Freshness"
+          description="Priority = match × freshness weight × watchlist boost, × 1.3 if you shortlisted the job."
+        >
+          <NumberField label="🔴 Fresh: up to (hours)" {...field("freshness", "priorityMaxHours")} />
+          <NumberField label="🟠 Recent: up to (hours)" {...field("freshness", "importantMaxHours")} />
+          <NumberField label="🟡 This week: up to (hours)" {...field("freshness", "normalMaxHours")} />
           <NumberField
-            label="🔴 Priority weight"
-            hint="The fit score is multiplied by the weight of its tier."
+            label="🔴 Fresh weight"
+            hint="The match score is multiplied by the weight of its freshness. Anything older is ⚪."
             step={0.05}
             {...field("freshness", "priorityWeight")}
           />
-          <NumberField label="🟠 Important weight" step={0.05} {...field("freshness", "importantWeight")} />
-          <NumberField label="🟡 Normal weight" step={0.05} {...field("freshness", "normalWeight")} />
-          <NumberField label="⚪ Low weight" step={0.05} {...field("freshness", "lowWeight")} />
+          <NumberField label="🟠 Recent weight" step={0.05} {...field("freshness", "importantWeight")} />
+          <NumberField label="🟡 This week weight" step={0.05} {...field("freshness", "normalWeight")} />
+          <NumberField label="⚪ Older weight" step={0.05} {...field("freshness", "lowWeight")} />
         </Section>
 
         <Section title="Application limits">
           <NumberField label="Daily cap" {...field("caps", "dailyCap")} />
           <NumberField
             label="Score to go past the daily cap"
-            hint="Minimum fit score for a 🔴 Priority job."
+            hint="Minimum match score for a fresh (🔴) job to go past the cap."
             {...field("caps", "overrideMinScore")}
           />
           <NumberField
@@ -187,7 +217,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             {...field("emails", "instantEnabled")}
           />
           {draft.emails.instantEnabled && (
-            <NumberField label="Minimum fit score" {...field("emails", "instantMinScore")} />
+            <NumberField label="Minimum match score" {...field("emails", "instantMinScore")} />
           )}
         </Section>
       </fieldset>

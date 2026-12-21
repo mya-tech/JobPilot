@@ -1,0 +1,21 @@
+Software Developer
+
+About the role
+You will build features for our learning platform, used by teachers and students in hundreds of schools.
+
+What you bring
+- A degree in Computer Science, Engineering, or a related field
+- Experience with at least one of C++, C#, or Java
+- Experience building web applications with JavaScript or TypeScript
+- Preferably, experience with AWS
+- Kubernetes is a nice to have
+
+Studies show that some people only apply when they meet every qualification. If you're excited about this role but don't meet every requirement, we encourage you to apply anyway.
+
+This is a hybrid role, 3 days a week in our Kitchener office.
+
+Benefits
+- Health and dental from day one
+- Learning budget
+
+We are an equal opportunity employer and value diversity.

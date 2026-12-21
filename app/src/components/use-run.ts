@@ -2,7 +2,7 @@
 
 import type { RunProgress } from "@jobpilot/core/runs";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 /**
@@ -13,6 +13,8 @@ export function useRun<Stats extends object>(url: string, initial: RunProgress |
   const router = useRouter();
   const [running, setRunning] = useState(initial !== null);
   const [progress, setProgress] = useState(initial);
+  /** While my own request runs, a gap between two steps (fetch, then scoring) isn't the end. */
+  const posting = useRef(false);
 
   useEffect(() => {
     if (!running) return;
@@ -20,7 +22,7 @@ export function useRun<Stats extends object>(url: string, initial: RunProgress |
       try {
         const latest: RunProgress | null = await (await fetch(url)).json();
         setProgress(latest);
-        if (latest) return;
+        if (latest || posting.current) return;
         setRunning(false);
         router.refresh();
       } catch {
@@ -31,6 +33,7 @@ export function useRun<Stats extends object>(url: string, initial: RunProgress |
   }, [running, router, url]);
 
   async function start() {
+    posting.current = true;
     setRunning(true);
     setProgress(null);
     try {
@@ -40,6 +43,7 @@ export function useRun<Stats extends object>(url: string, initial: RunProgress |
     } catch {
       toast.error("This failed. Check the terminal running JobPilot for the error.");
     }
+    posting.current = false;
     setRunning(false);
     router.refresh();
   }

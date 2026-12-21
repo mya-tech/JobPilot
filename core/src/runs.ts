@@ -13,6 +13,8 @@ export class RunAlreadyRunningError extends Error {}
 export interface RunProgress {
   total: number;
   done: number;
+  /** What is going on, when a route reports another kind of run. */
+  label?: string;
 }
 
 /** Takes the write lock, so two processes can't both start the same kind of run. */

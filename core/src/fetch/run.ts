@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { companies, runs } from "../db/schema";
 import { startRun } from "../runs";
+import { skipOldJobs } from "../jobs/review";
 import { getCompanyJobs, type SaveResult, saveBoard, saveJobs } from "../jobs/save";
 import type { Settings } from "../settings/schema";
 import { getSettings } from "../settings/store";
@@ -16,7 +17,11 @@ const CONCURRENCY = 3;
 /** A site that showed a CAPTCHA is left alone for a day. */
 const BLOCKED_FOR_MS = 24 * 60 * 60_000;
 
-export interface FetchStats extends SaveResult {
+export interface FetchStats extends Omit<SaveResult, "newIds"> {
+  /** New jobs to score: they passed the filters and aren't too old. */
+  newJobIds: number[];
+  /** New jobs that got older than the maximum age since the last fetch. */
+  tooOld: number;
   /** Companies to check, and how many are done. */
   total: number;
   done: number;
@@ -62,7 +67,7 @@ async function fetchCompany(
   }
 
   const adapter = source && ADAPTERS[source];
-  if (!adapter || source === "other") return { new: 0, updated: 0, closed: 0 };
+  if (!adapter || source === "other") return { new: 0, updated: 0, closed: 0, newIds: [] };
   if (!company.slug) throw new Error("The board name (slug) is missing");
   const board = { company: company.name, slug: company.slug };
   const json = await getJson(adapter.boardUrl(board.slug), http);
@@ -91,6 +96,8 @@ export async function runFetch(
     new: 0,
     updated: 0,
     closed: 0,
+    newJobIds: [],
+    tooOld: 0,
     errors: 0,
     adzunaCalls: 0,
     warnings: [],
@@ -108,6 +115,7 @@ export async function runFetch(
         stats.new += result.new;
         stats.updated += result.updated;
         stats.closed += result.closed;
+        stats.newJobIds.push(...result.newIds);
       } catch (error) {
         lastError = describeError(error);
         if (error instanceof BotCheckError) {
@@ -145,6 +153,7 @@ export async function runFetch(
     const saved = db.transaction((tx) => saveJobs(tx, result.jobs, filters), { behavior: "immediate" });
     stats.new += saved.new;
     stats.updated += saved.updated;
+    stats.newJobIds.push(...saved.newIds);
     if (result.refused) stats.warnings.push(`Adzuna was stopped for this run: ${result.refused}.`);
     if (result.error) {
       stats.warnings.push(`Adzuna failed: ${describeError(result.error)}`);
@@ -161,6 +170,7 @@ export async function runFetch(
         "Adzuna was skipped. Add ADZUNA_APP_ID and ADZUNA_APP_KEY to .env.local to use it.",
       );
     }
+    stats.tooOld = skipOldJobs(db, "ui");
   } catch (error) {
     saveRun({ status: "failed", error: describeError(error), finishedAt: new Date(), stats });
     throw error;

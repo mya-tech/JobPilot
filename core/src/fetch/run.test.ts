@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AlreadyAppliedError, getApplication, markApplied } from "../applications/manual";
 import { listCompanies } from "../companies/list";
 import { companiesFileSchema, seedCompanies } from "../companies/seed";
@@ -40,8 +40,15 @@ const http = {
   },
 };
 
+/** Fixture dates don't move, so neither does the clock. Only Date is faked. */
+const NOW = new Date("2026-12-20T12:00:00Z");
+afterEach(() => vi.useRealTimers());
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   db = createTestDb();
+  // The Ashby fixture is from August.
+  updateSettings(db, { filters: { maxJobAgeDays: 365 } }, "ui");
   requests = [];
   responses = {
     [GREENHOUSE]: () => Response.json(greenhouseJson),
@@ -96,7 +103,19 @@ describe("watchlist", () => {
 describe("runFetch", () => {
   it("saves matching jobs from every board and logs the run", async () => {
     const stats = await fetchAll();
-    expect(stats).toEqual({ total: 3, done: 3, new: 4, updated: 0, closed: 0, errors: 0, adzunaCalls: 0, warnings: [NO_ADZUNA] });
+    expect(stats).toEqual({
+      total: 3,
+      done: 3,
+      new: 4,
+      updated: 0,
+      closed: 0,
+      newJobIds: expect.any(Array),
+      tooOld: 0,
+      errors: 0,
+      adzunaCalls: 0,
+      warnings: [NO_ADZUNA],
+    });
+    expect(stats.newJobIds.sort()).toEqual(listJobs(db).map((j) => j.id).sort());
     expect(listJobs(db).map((j) => j.title).sort()).toEqual([
       "Backend Engineer",
       "Développeur web (télétravail)",
@@ -108,6 +127,17 @@ describe("runFetch", () => {
     expect(getRunProgress(db, "fetch")).toBeNull();
     expect(company("Green").status).toBe("ok");
     expect(company("Bank").status).toBe("adapter pending");
+  });
+
+  it("saves jobs older than the maximum age as too old, and doesn't count them as new", async () => {
+    updateSettings(db, { filters: { maxJobAgeDays: 30 } }, "ui");
+    const stats = await fetchAll();
+    expect(stats).toMatchObject({ new: 3, tooOld: 0 });
+    const ashby = db.select().from(jobs).where(eq(jobs.source, "ashby")).all();
+    expect(ashby.map((job) => job.status)).toEqual(["too_old"]);
+    expect(stats.newJobIds).not.toContain(ashby[0]?.id);
+    // Seen again: still too old, and still not new.
+    expect(await fetchAll()).toMatchObject({ new: 0, newJobIds: [] });
   });
 
   it("updates a known job without touching when it was first seen or my status", async () => {

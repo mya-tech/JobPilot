@@ -33,7 +33,7 @@ export function ReviewButtons({ jobId, status, title }: { jobId: number; status:
           Shortlist
         </Button>
       )}
-      {status !== "skipped" && status !== "filtered" && (
+      {status !== "skipped" && status !== "filtered" && status !== "too_old" && (
         <Button size="sm" variant="ghost" disabled={saving} onClick={() => save("skipped", before)}>
           Skip
         </Button>

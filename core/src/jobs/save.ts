@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { applications, jobs } from "../db/schema";
+import { isTooOld } from "../scoring/priority";
 import type { Settings } from "../settings/schema";
 import type { NormalizedJob } from "../sources/normalize";
 import { toCompanyKey } from "../text";
@@ -49,24 +50,30 @@ export function linkDuplicate(tx: Tx, id: number) {
   }
 }
 
+/** The fields that stay mine when I pasted the full description. */
+const DESCRIPTION_FIELDS = ["descriptionHtml", "descriptionText", "language", "yearsRequired"] as const;
+
 /**
  * Adds new jobs and updates known ones. Filters only decide about new jobs, and
- * null means keep everything, for jobs I add myself.
+ * null means keep everything, for jobs I add myself. A new job older than the
+ * maximum age is saved as "too_old", so the next fetch doesn't count it as new again.
  */
 export function saveJobs(
   tx: Tx,
   found: NormalizedJob[],
   filters: Settings["filters"] | null,
   now = new Date(),
-): { new: number; updated: number } {
-  const result = { new: 0, updated: 0 };
-  for (const job of found) {
+): Omit<SaveResult, "closed"> {
+  const result = { new: 0, updated: 0, newIds: [] as number[] };
+  for (const item of found) {
     const row = tx
       .select()
       .from(jobs)
-      .where(and(eq(jobs.source, job.source), eq(jobs.externalId, job.externalId)))
+      .where(and(eq(jobs.source, item.source), eq(jobs.externalId, item.externalId)))
       .get();
     if (row) {
+      const job: Partial<NormalizedJob> = { ...item };
+      if (row.descriptionByMe) for (const key of DESCRIPTION_FIELDS) delete job[key];
       const changed =
         row.closedAt !== null ||
         (Object.keys(job) as (keyof NormalizedJob)[]).some(
@@ -75,19 +82,29 @@ export function saveJobs(
       if (!changed) continue;
       // firstSeenAt and my own status are left alone.
       tx.update(jobs)
-        .set({ ...job, companyKey: toCompanyKey(job.company), closedAt: null })
+        .set({ ...job, companyKey: toCompanyKey(item.company), closedAt: null })
         .where(eq(jobs.id, row.id))
         .run();
       result.updated++;
-    } else if (!filters || matchesFilters(job, filters)) {
+    } else if (!filters || matchesFilters(item, filters)) {
+      const job = item;
       const ats = job.source === "adzuna" || job.source === "manual" ? null : job.source;
+      const tooOld = filters !== null && isTooOld({ ...job, firstSeenAt: now }, filters.maxJobAgeDays, now);
       const { id } = tx
         .insert(jobs)
-        .values({ ...job, companyKey: toCompanyKey(job.company), ats, firstSeenAt: now })
+        .values({
+          ...job,
+          companyKey: toCompanyKey(job.company),
+          ats,
+          firstSeenAt: now,
+          ...(tooOld ? { status: "too_old" as const } : {}),
+        })
         .returning({ id: jobs.id })
         .get();
       linkDuplicate(tx, id);
+      if (tooOld) continue;
       result.new++;
+      result.newIds.push(id);
     }
   }
   return result;
@@ -97,6 +114,8 @@ export interface SaveResult {
   new: number;
   updated: number;
   closed: number;
+  /** New jobs that passed the filters and aren't too old. */
+  newIds: number[];
 }
 
 export const getCompanyJobs = (db: Pick<Db, "select">, company: string, source: Source) =>

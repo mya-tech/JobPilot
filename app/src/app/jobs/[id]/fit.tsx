@@ -1,4 +1,5 @@
 import type { FitDetails } from "@jobpilot/core/scoring/fit";
+import { getMatchLabel } from "@jobpilot/core/scoring/priority";
 import { Badge } from "@/components/badge";
 import { RetryScore } from "./retry-score";
 
@@ -16,21 +17,45 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-export function Fit({ jobId, score, details }: { jobId: number; score: number | null; details: FitDetails }) {
+/** The match score, its reasons and gaps, and the priority it gives. */
+export function Fit({
+  jobId,
+  score,
+  details,
+  priority,
+  children,
+}: {
+  jobId: number;
+  score: number | null;
+  details: FitDetails;
+  /** "Priority 74 · High", shown under the title. */
+  priority: React.ReactNode;
+  /** Actions shown next to the title. */
+  children?: React.ReactNode;
+}) {
   if (details.method === "failed") {
     return (
       <section className="rounded-xl border p-5">
-        <h2 className="text-base font-semibold">Score failed</h2>
+        <h2 className="text-base font-semibold">Match score failed</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           The AI gave an unusable answer twice. It isn&apos;t tried again by itself, so it can&apos;t keep costing money.
         </p>
-        <RetryScore jobId={jobId} />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <RetryScore jobId={jobId} />
+          {children}
+        </div>
       </section>
     );
   }
   return (
     <section className="rounded-xl border p-5">
-      <h2 className="text-base font-semibold">Fit: {score}/100</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">
+          Match: {score}/100{getMatchLabel(score) && ` · ${getMatchLabel(score)}`}
+        </h2>
+        {children}
+      </div>
+      {priority}
       <div className="mt-3 space-y-4 text-sm">
         {details.method === "ai" && (
           <div className="flex flex-wrap gap-1">
@@ -39,8 +64,12 @@ export function Fit({ jobId, score, details }: { jobId: number; score: number | 
             {details.isBilingual && <Badge>English and French</Badge>}
           </div>
         )}
-        <List title="Why it fits" items={details.reasons} />
+        <List
+          title="Why it matches"
+          items={[...(details.method === "ai" && details.domainMatch ? [`Same field: ${details.domainMatch}`] : []), ...details.reasons]}
+        />
         <List title="Gaps" items={details.gaps} />
+        {details.method === "ai" && <List title="Good to know (doesn't change the score)" items={details.notes ?? []} />}
         {details.method === "ai" && <List title="Required, and missing from your profile" items={details.mustHaveMissing} />}
         {details.method === "precheck" && (
           <p className="text-muted-foreground">Scored by the free keyword check, without AI.</p>

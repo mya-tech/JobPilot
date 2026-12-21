@@ -6,10 +6,11 @@ import { listJobs } from "@jobpilot/core/jobs";
 import { getRunProgress } from "@jobpilot/core/runs";
 import { getMissingKey } from "@jobpilot/core/scoring/providers";
 import { getSettings } from "@jobpilot/core/settings";
-import { formatAge, formatDate } from "@jobpilot/core/time";
+import { formatAge } from "@jobpilot/core/time";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getStatusLabel, JobBadges, TierBadge } from "@/components/badge";
+import { Badge, getStatusLabel, JobBadges, Match, Priority } from "@/components/badge";
+import { formatLocation } from "@/components/location";
 import { EmptyState, Page } from "@/components/page";
 import { ScoreButton } from "@/components/score-button";
 import { Button } from "@/components/ui/button";
@@ -43,8 +44,9 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     remote: query.remote === "yes" ? true : query.remote === "no" ? false : undefined,
     closed: query.open === "no",
     internship: query.type === "internship" ? true : query.type === "job" ? false : undefined,
-    sort: query.sort === "priority" ? "priority" : "newest",
+    sort: query.sort === "newest" || query.sort === "match" ? query.sort : "priority",
   });
+  const { scoring } = getSettings(db);
   const pages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(get("page"))) || 1));
   const pageHref = (number: number) => `/jobs?${new URLSearchParams({ ...query, page: String(number) })}`;
@@ -116,8 +118,9 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           <option value="no">Closed</option>
         </select>
         <select name="sort" defaultValue={query.sort} aria-label="Sort by" className={selectClass}>
-          <option value="">Newest first</option>
-          <option value="priority">Highest priority first</option>
+          <option value="">Apply first</option>
+          <option value="match">Best match</option>
+          <option value="newest">Newest</option>
         </select>
         <Button type="submit" variant="outline">
           Search
@@ -146,45 +149,57 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-left text-sm">
             <thead className="border-b text-muted-foreground">
-              <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">
+              <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium sm:[&>th]:px-4">
                 <th>Job</th>
-                <th>Fit</th>
                 <th className="hidden md:table-cell">Location</th>
-                <th className="hidden lg:table-cell">Remote</th>
                 <th className="hidden sm:table-cell">Posted</th>
-                <th>Age</th>
-                <th>Status</th>
+                <th>Match</th>
+                <th title="Match × freshness × watchlist boost × shortlist boost">Priority</th>
+                <th className="hidden sm:table-cell">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {jobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((job) => (
-                <tr key={job.id} className="relative hover:bg-muted [&>td]:px-4 [&>td]:py-2.5">
-                  <td>
-                    {/* The link covers the whole row, so the row is clickable and works with a keyboard. */}
-                    <Link href={`/jobs/${job.id}`} className="font-medium after:absolute after:inset-0">
-                      {job.title}
-                    </Link>
-                    <p className="text-muted-foreground">{job.company}</p>
-                  </td>
-                  <td>{job.fitScore ?? <span className="text-muted-foreground">-</span>}</td>
-                  <td className="hidden max-w-60 md:table-cell">
-                    <p className="line-clamp-2">{job.location ?? "Unknown"}</p>
-                  </td>
-                  <td className="hidden lg:table-cell">{job.remote ? "Yes" : "No"}</td>
-                  <td className="hidden whitespace-nowrap sm:table-cell">
-                    {job.postedAt ? formatDate(job.postedAt) : "Unknown"}
-                  </td>
-                  <td className="whitespace-nowrap">
-                    <p>{formatAge(job.postedAt ?? job.firstSeenAt)}</p>
-                    <span className="hidden sm:inline">
-                      <TierBadge tier={job.tier} />
-                    </span>
-                  </td>
-                  <td>
-                    <JobBadges job={job} />
-                  </td>
-                </tr>
-              ))}
+              {jobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((job) => {
+                const location = formatLocation(job);
+                const posted = (
+                  <>
+                    {formatAge(job.postedAt ?? job.firstSeenAt)} ago
+                    {job.tier === "priority" && <Badge>Fresh</Badge>}
+                  </>
+                );
+                return (
+                  <tr key={job.id} className="relative hover:bg-muted [&>td]:px-3 [&>td]:py-2.5 sm:[&>td]:px-4">
+                    <td>
+                      {/* The link covers the whole row, so the row is clickable and works with a keyboard. */}
+                      <Link href={`/jobs/${job.id}`} className="font-medium after:absolute after:inset-0">
+                        {job.title}
+                      </Link>
+                      <p className="text-muted-foreground">{job.company}</p>
+                      {/* On a phone, the hidden columns fold in here. */}
+                      <p className="line-clamp-1 text-xs text-muted-foreground md:hidden">{location}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
+                        {posted}
+                        <JobBadges job={job} />
+                      </div>
+                    </td>
+                    <td className="hidden max-w-60 md:table-cell">
+                      <p className="line-clamp-2">{location}</p>
+                    </td>
+                    <td className="hidden sm:table-cell">
+                      <p className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">{posted}</p>
+                    </td>
+                    <td>
+                      <Match score={job.fitScore} />
+                    </td>
+                    <td>
+                      <Priority priority={job.priority} scoring={scoring} />
+                    </td>
+                    <td className="hidden sm:table-cell">
+                      <JobBadges job={job} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

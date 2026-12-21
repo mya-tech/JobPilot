@@ -5,7 +5,7 @@ const MAX_LENGTH = 8000;
 
 // Checked first, so "Skills & Experience" or "Why this role" is never dropped.
 const USEFUL_HEADING =
-  /\b(role|job|position|responsibilit|dut(y|ies)|qualif|requirement|require|skills?|experience|looking for|who you are|about you|nice.to.haves?|bonus points|preferred|must.haves?|you.?ll|you will|you have|you bring|you are|you might|you may|good fit|should apply|successful|candidate|proficient|overview|opportunity|tech|stack|education|languages?|eligib|poste|mission|profil|exigences|comp[eé]tences|responsabilit|atouts|recherch|vous)/i;
+  /\b(role|job|position|responsibilit|dut(y|ies)|qualif|requirement|require|skills?|experience|looking for|who you are|about you|nice.to.haves?|bonus points|preferred|assets?|must.haves?|you.?ll|you will|you have|you bring|you are|you might|you may|good fit|should apply|successful|candidate|proficient|overview|opportunity|tech|stack|education|languages?|eligib|poste|mission|profil|exigences|comp[eé]tences|responsabilit|atouts|recherch|vous)/i;
 const BOILERPLATE_HEADING =
   /\b(benefits?|perks|compensation|salary|pay (range|grade|transparency)|base pay|total rewards|rewards|equal|diversity|inclusion|inclusive|belonging|accommodations?|accessibility|about us|who we are|who are we|why (join|work|us)|privacy|fraud\w*|scams?|what we offer|we offer|our (culture|values|commitment|benefits|process|interview)|interview process|hiring process|life at|working at|avantages|r[eé]mun[eé]ration|[eé]quit[eé]|diversit[eé]|pourquoi|qui sommes|[aà] propos de nous)/i;
 /** "About Acme". "About the role" is caught by the useful headings first. */
@@ -15,7 +15,7 @@ const BOILERPLATE_LINE =
   /equal.opportunit|without regard to|regardless of (race|age|gender)|sexual orientation|gender identity|protected veteran|reasonable accommodation|accommodations? (during|for|at any)|require (an )?accommodation|privacy (policy|notice|statement)|e-verify|criminal histor|^#li-|[eé]galit[eé] (d'acc[eè]s|des chances)|orientation sexuelle/i;
 /** Kept even inside a dropped section. */
 const IMPORTANT_LINE =
-  /\d\+?\s*(years?|yrs?|ans)\b|bilingu|\bfrench\b|fran[cç]ais|new grad|recent grad|graduat|dipl[oô]m/i;
+  /\d\+?\s*(years?|yrs?|ans)\b|bilingu|\bfrench\b|fran[cç]ais|new grad|recent grad|graduat|dipl[oô]m|(every|all|each)( \w+)? (qualifications?|requirements?)|apply anyway|encourage(d)? (you )?to apply|hybrid|in.office|on.?site|days? (a|per) week/i;
 
 const isBullet = (line: string) => /^[*•\-–·]/.test(line);
 const isHeading = (line: string) =>
