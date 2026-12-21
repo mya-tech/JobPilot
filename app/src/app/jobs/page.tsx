@@ -180,7 +180,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         <p>
           {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
         </p>
-        <Link href="/jobs/companies" className="text-foreground underline-offset-4 hover:underline">
+        <Link href="/settings/job-search/watchlist" className="text-foreground underline-offset-4 hover:underline">
           Watchlist: {companies.length} companies{failing > 0 && `, ${failing} failing`}
         </Link>
       </div>

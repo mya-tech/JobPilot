@@ -6,6 +6,8 @@ import { beforeEach, vi } from "vitest";
  * a fake fetch where they need them.
  */
 const KEYS = ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY"];
+/** Tests find the example files in data/, wherever my own files are. */
+process.env.JOBPILOT_KNOWLEDGE_DIR = "";
 beforeEach(() => {
   for (const key of KEYS) process.env[key] = "";
   vi.stubGlobal("fetch", (input: unknown) => {

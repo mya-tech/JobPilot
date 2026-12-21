@@ -38,7 +38,7 @@ function showResult(result: FetchStats & { scoring: AutoScoring | null }) {
 export function FetchButton({ initial }: { initial: RunProgress | null }) {
   const { running, progress, start } = useRun("/api/fetch", initial, showResult);
   return (
-    <Button onClick={start} disabled={running}>
+    <Button onClick={() => void start()} disabled={running}>
       {running ? <LoaderCircleIcon aria-hidden className="animate-spin" /> : <RefreshCwIcon aria-hidden />}
       {running ? `${progress?.label ?? "Fetching"}…${progress ? ` ${progress.done}/${progress.total}` : ""}` : "Fetch now"}
     </Button>

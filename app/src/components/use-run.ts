@@ -32,12 +32,13 @@ export function useRun<Stats extends object>(url: string, initial: RunProgress |
     return () => clearInterval(timer);
   }, [running, router, url]);
 
-  async function start() {
+  /** `postUrl` starts a variant of the run, e.g. with a query string. Progress is still read from `url`. */
+  async function start(postUrl = url) {
     posting.current = true;
     setRunning(true);
     setProgress(null);
     try {
-      const result: Stats | { error: string } = await (await fetch(url, { method: "POST" })).json();
+      const result: Stats | { error: string } = await (await fetch(postUrl, { method: "POST" })).json();
       if ("error" in result) toast.error(result.error);
       else onDone(result);
     } catch {

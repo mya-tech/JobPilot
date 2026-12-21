@@ -178,6 +178,14 @@ describe("what gets scored", () => {
     expect(getJob(db, id)?.fitScore).toBe(40);
     expect(requests).toHaveLength(2);
   });
+
+  it("scores already-scored open jobs again after a profile change, when asked", async () => {
+    addJob();
+    addJob({ status: "skipped" });
+    await score();
+    expect(await estimateScoring(db, profile, fakeFetch, { rescore: true })).toMatchObject({ ai: 1 });
+    expect(await score(undefined, { rescore: true })).toMatchObject({ total: 1, ai: 1 });
+  });
 });
 
 describe("the request", () => {

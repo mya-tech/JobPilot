@@ -1,15 +1,12 @@
-import { getDb } from "@jobpilot/core/db";
-import { getSettings } from "@jobpilot/core/settings";
 import type { Metadata } from "next";
-import { Page } from "@/components/page";
-import { SettingsForm } from "./settings-form";
+import { DefaultPageContent, SETTINGS_DEFAULT } from "./_shell/render";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default function SettingsPage() {
-  return (
-    <Page title="Settings" description="Changes apply to the next run.">
-      <SettingsForm initial={getSettings(getDb())} />
-    </Page>
-  );
+/**
+ * Settings opens on Filters. On a phone, only the list of settings shows here
+ * (see SettingsShell).
+ */
+export default function SettingsIndex() {
+  return <DefaultPageContent path={SETTINGS_DEFAULT} />;
 }

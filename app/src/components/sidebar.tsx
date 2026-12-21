@@ -23,9 +23,12 @@ const NAV = [
   { href: "/jobs", label: "Jobs", icon: BriefcaseIcon },
   { href: "/queue", label: "Manual queue", icon: InboxIcon },
   { href: "/history", label: "History", icon: HistoryIcon },
-  { href: "/profile", label: "Profile", icon: UserIcon },
+  { href: "/settings/profile", label: "Profile", icon: UserIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
+
+/** The last page outside /settings, for its "Back to app" link. Kept for this tab only. */
+export const LAST_APP_PAGE_KEY = "jobpilot:last-app-page";
 
 const COLLAPSED_KEY = "jobpilot:sidebar-collapsed";
 
@@ -155,7 +158,7 @@ function SidebarContent({
       </section>
 
       <div className="border-t p-2">
-        <Link href="/profile" onClick={onClose} className={cn(row, "gap-3 py-2")}>
+        <Link href="/settings/profile" onClick={onClose} className={cn(row, "gap-3 py-2")}>
           <span
             aria-hidden
             className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
@@ -184,6 +187,11 @@ export function AppShell({ children, ...props }: SidebarProps & { children: Reac
   const drawer = drawerPage === pathname;
   const setDrawer = (open: boolean) => setDrawerPage(open ? pathname : null);
 
+  const inSettings = pathname === "/settings" || pathname.startsWith("/settings/");
+  useEffect(() => {
+    if (!inSettings) sessionStorage.setItem(LAST_APP_PAGE_KEY, pathname);
+  }, [inSettings, pathname]);
+
   useEffect(() => {
     if (!drawer) return;
     const close = (event: KeyboardEvent) => event.key === "Escape" && setDrawerPage(null);
@@ -192,6 +200,8 @@ export function AppShell({ children, ...props }: SidebarProps & { children: Reac
   }, [drawer]);
 
   const collapse = collapsedStore.set;
+  // The settings area has its own sidebar.
+  if (inSettings) return children;
 
   return (
     <div className={cn("min-h-dvh", !collapsed && "md:pl-65")}>

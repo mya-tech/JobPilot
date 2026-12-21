@@ -38,13 +38,25 @@ A quiet, neutral look: light and dark follow the system. The tokens (colours, ty
 - **Type:** the system font (Inter if installed), 15px body, 24px regular page titles with a muted subtitle.
 - **Colour:** near-black on off-white, hairline dividers, one accent blue for links, focus and switches. Only the Match dot and the "Fresh" tag have their own colours.
 - **Building blocks** (`app/src/components`): `Page` (title, subtitle, a 768px column or 1100px for tables), `Rows`/`Row` (label and description on the left, value or control on the right, as in Settings, Profile and job details), `Chips` (the selected filter is a black pill), `Card`, `UsageBar`, `Select` (a native select drawn as a pill), and the pill `Button` (grey by default, black for the main action) and `Input`.
-- **Sidebar:** 260px, can be closed (remembered in the browser), and a drawer behind a menu button on phones. "New chat" is a placeholder for later.
+- **Sidebar:** 260px, can be closed (remembered in the browser), and a drawer behind a menu button on phones. "New chat" is a placeholder for later. The settings area has its own sidebar (see Settings).
 
 ## Features
 
 ### Settings
 
-The Settings page controls filters, scoring, freshness tiers, application limits, auto-submit and emails. Everything is stored in the database and validated before saving. Auto-submit is off by default for every site.
+Profile and Settings look like ChatGPT's settings: their own sidebar replaces the app's, with "Back to app" (to the page you came from), a search, then pages by group. They are two areas, and each sidebar lists only its own pages. The Profile link and the profile row at the bottom of the sidebar open Profile, on Gaps while there are any, otherwise Basics & links. The Settings link opens Settings, on Filters. While you type a search, it covers both areas. Gaps and Answers show counts.
+
+| Group | Pages (`/settings/<group>/<page>`) |
+|---|---|
+| Profile (`profile`) | Gaps · Basics & links · Summaries · Experience · Projects · Skills · Education (with awards) · Answers · Stories |
+| Job search (`job-search`) | Filters · Sources & Adzuna (calls used) · Discovery · Watchlist |
+| Scoring (`scoring`) | AI provider & models · Match & priority (with freshness) · Budget & usage (this month's spend) |
+| Application (`application`) | Theme · Limits & auto-submit · Emails |
+| Data (`data`) | Backups · Change log (newest first: who, what, when) |
+
+On a phone, `/settings/profile` and `/settings` are each their area's list, and each page has a back link to its list. The old `/profile` and `/jobs/companies` addresses still work.
+
+Settings are stored in the database and validated before saving. Each page has its own save bar and saves only what changed on it. Auto-submit is off by default for every site. The theme is kept in the browser.
 
 ### Knowledge base
 
@@ -62,7 +74,22 @@ Everything JobPilot knows about me lives in `data/`. The real files are private,
 - `"end": null` means Present, and `"repo": null` means there is no public repo.
 - Keys starting with `_`, and `note` on a job, are private notes.
 
-The Profile page shows all of it, with a list of gaps. In code, anything written for an employer must read the profile through `getUsableProfile()` from `@jobpilot/core/knowledge`.
+In code, anything written for an employer must read the profile through `getUsableProfile()` from `@jobpilot/core/knowledge`.
+
+#### Editing the profile
+
+The Profile pages edit the three files directly, as rows with a pencil. Every editor, even a whole job with its bullets, opens under its row, never over the page.
+
+- **Lists:** add, edit, delete and reorder items and bullets, and turn on Excluded. Excluded items stay visible, greyed, with an "Excluded" badge.
+- **Answers:** English and French are side by side. Questions with fixed options (EEO) use dropdowns, and picking one language picks the matching other.
+- **Ids:** new items and bullets get an id when saved (e.g. `acme-3` after `acme-2`). Ids never change, and the id of a deleted item or bullet is never given out again, because an old tailored resume may still point at it. Deleted ids are kept in `_deletedIds` in `profile.json`.
+- **Validation:** each save is checked against the same schemas as loading. An invalid file is never written, and the problem shows on the field.
+- **Backups:** before each save, the file is copied to `storage/backups/<file>-<timestamp>.json`. The last 20 per file are kept. Each save is also logged in `change_log` (actor `ui`, the file before and after).
+- **Notes:** keys starting with `_` are kept when an item is saved.
+- **Gaps:** the Gaps page and its count update after each save. Clicking a gap opens its page and its field.
+- **Re-score:** after a profile change, a bar offers to score open jobs again. It shows the estimated cost first, and only runs when you click. Answers and stories don't change scores, so they don't trigger it.
+
+To try the editor without touching your real files, set `JOBPILOT_KNOWLEDGE_DIR` to a folder holding copies of the example files.
 
 ### Jobs and watchlist
 

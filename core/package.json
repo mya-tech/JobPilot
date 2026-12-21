@@ -16,6 +16,8 @@
     "./knowledge": "./src/knowledge/usable.ts",
     "./knowledge/full": "./src/knowledge/load.ts",
     "./knowledge/gaps": "./src/knowledge/gaps.ts",
+    "./knowledge/edit": "./src/knowledge/edit.ts",
+    "./changes": "./src/changes.ts",
     "./knowledge/schema": "./src/knowledge/schema.ts",
     "./jobs/review": "./src/jobs/review.ts",
     "./today": "./src/jobs/today.ts",

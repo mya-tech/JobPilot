@@ -23,7 +23,8 @@ export function Section({
   description,
   children,
 }: {
-  title: string;
+  /** Left out when it would repeat the page title. */
+  title?: string;
   description?: string;
   children: React.ReactNode;
 }) {

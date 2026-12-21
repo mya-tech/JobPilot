@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { z } from "zod";
+import { getEnv } from "../env";
 import { getRepoRoot } from "../paths";
 import { answersSchema, profileSchema, storiesSchema } from "./schema";
 
 /** A problem in one of my files, with a message that says how to fix it. */
 export class KnowledgeError extends Error {}
 
-export const getKnowledgeDir = () => join(getRepoRoot(), "data");
+/** data/, unless JOBPILOT_KNOWLEDGE_DIR points elsewhere, e.g. at copies of the example files for a test run. */
+export const getKnowledgeDir = () => resolve(getRepoRoot(), getEnv("JOBPILOT_KNOWLEDGE_DIR") ?? "data");
 
 function load<T extends z.ZodType>(dir: string, name: string, schema: T): z.output<T> {
   const path = join(dir, `${name}.json`);

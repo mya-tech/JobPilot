@@ -19,7 +19,7 @@ import { useRun } from "./use-run";
 
 const jobs = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;
 
-function showResult({ ai, free, failed, cost, estimatedCost, stopped }: ScoringStats) {
+export function showScoringResult({ ai, free, failed, cost, estimatedCost, stopped }: ScoringStats) {
   const summary = `Scored ${jobs(ai + free)} for ${formatCost(cost)}`;
   if (stopped) toast.warning(summary, { description: `${stopped}.` });
   else if (failed > 0) toast.warning(summary, { description: `${jobs(failed)} got an unusable answer. Score again to retry.` });
@@ -28,7 +28,7 @@ function showResult({ ai, free, failed, cost, estimatedCost, stopped }: ScoringS
 
 /** Always shows the estimated cost first. Nothing is sent before I confirm. */
 export function ScoreButton({ initial, missingKey }: { initial: RunProgress | null; missingKey: string | null }) {
-  const { running, progress, start } = useRun("/api/score", initial, showResult);
+  const { running, progress, start } = useRun("/api/score", initial, showScoringResult);
   const [estimate, setEstimate] = useState<ScoringEstimate | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -45,7 +45,6 @@ export function ScoreButton({ initial, missingKey }: { initial: RunProgress | nu
     setLoading(false);
   }
 
-  const left = estimate ? Math.max(0, estimate.budget - estimate.spent) : 0;
   if (missingKey && !running) {
     return (
       <div className="flex flex-col items-end gap-1">
@@ -64,43 +63,62 @@ export function ScoreButton({ initial, missingKey }: { initial: RunProgress | nu
         {running ? <LoaderCircleIcon aria-hidden className="animate-spin" /> : <SparklesIcon aria-hidden />}
         {running ? `Scoring…${progress ? ` ${progress.done}/${progress.total}` : ""}` : "Score jobs"}
       </Button>
-      <AlertDialog open={estimate !== null} onOpenChange={(isOpen) => !isOpen && setEstimate(null)}>
-        {estimate && (
-          <AlertDialogContent title={`${jobs(estimate.ai)} ≈ ${formatCost(estimate.cost)}`}>
-            <AlertDialogDescription asChild>
-              <div className="mt-2 space-y-2 text-small text-muted-foreground">
-                {estimate.free > 0 && (
-                  <p>Also, {jobs(estimate.free)} with none of your skills: low score, no AI, free.</p>
-                )}
-                <p>With {estimate.model}.</p>
-                <p>
-                  Spent this month: {formatCost(estimate.spent)} of {formatCost(estimate.budget)}.
-                </p>
-                {estimate.cost > left && (
-                  <p className="text-foreground">That&apos;s over the budget. Scoring stops when it&apos;s reached.</p>
-                )}
-                {estimate.missingKey && (
-                  <p className="text-foreground">Add {estimate.missingKey} to .env.local first.</p>
-                )}
-              </div>
-            </AlertDialogDescription>
-            <AlertDialogFooter>
-              <AlertDialogCancel asChild>
-                <Button variant="ghost">Cancel</Button>
-              </AlertDialogCancel>
-              <Button
-                disabled={estimate.missingKey !== null}
-                onClick={() => {
-                  setEstimate(null);
-                  void start();
-                }}
-              >
-                Score
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        )}
-      </AlertDialog>
+      <EstimateDialog
+        estimate={estimate}
+        onCancel={() => setEstimate(null)}
+        onConfirm={() => {
+          setEstimate(null);
+          void start();
+        }}
+      />
     </>
+  );
+}
+
+/** The cost, the model and the month's budget, before anything is sent. */
+export function EstimateDialog({
+  estimate,
+  onCancel,
+  onConfirm,
+  confirmLabel = "Score",
+}: {
+  estimate: ScoringEstimate | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+  confirmLabel?: string;
+}) {
+  const left = estimate ? Math.max(0, estimate.budget - estimate.spent) : 0;
+  return (
+    <AlertDialog open={estimate !== null} onOpenChange={(isOpen) => !isOpen && onCancel()}>
+      {estimate && (
+        <AlertDialogContent title={`${jobs(estimate.ai)} ≈ ${formatCost(estimate.cost)}`}>
+          <AlertDialogDescription asChild>
+            <div className="mt-2 space-y-2 text-small text-muted-foreground">
+              {estimate.free > 0 && (
+                <p>Also, {jobs(estimate.free)} with none of your skills: low score, no AI, free.</p>
+              )}
+              <p>With {estimate.model}.</p>
+              <p>
+                Spent this month: {formatCost(estimate.spent)} of {formatCost(estimate.budget)}.
+              </p>
+              {estimate.cost > left && (
+                <p className="text-foreground">That&apos;s over the budget. Scoring stops when it&apos;s reached.</p>
+              )}
+              {estimate.missingKey && (
+                <p className="text-foreground">Add {estimate.missingKey} to .env.local first.</p>
+              )}
+            </div>
+          </AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel asChild>
+              <Button variant="ghost">Cancel</Button>
+            </AlertDialogCancel>
+            <Button disabled={estimate.missingKey !== null} onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      )}
+    </AlertDialog>
   );
 }

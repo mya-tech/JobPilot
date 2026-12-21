@@ -56,13 +56,18 @@ export interface ScoringOptions {
    * For "Score this job".
    */
   force?: boolean;
+  /**
+   * Also the jobs already scored with this description, for after a profile change.
+   * Still only open jobs I haven't applied to or skipped.
+   */
+  rescore?: boolean;
 }
 
 /**
  * Open, not skipped, no application, and not scored yet with this description,
  * unless forced. Most urgent first.
  */
-function getJobsToScore(db: Db, { jobIds, force = false }: ScoringOptions = {}): Job[] {
+function getJobsToScore(db: Db, { jobIds, force = false, rescore = false }: ScoringOptions = {}): Job[] {
   const { freshness } = getSettings(db);
   const boosts = getBoosts(db);
   const urgency = (job: Job) =>
@@ -85,7 +90,7 @@ function getJobsToScore(db: Db, { jobIds, force = false }: ScoringOptions = {}):
       ),
     )
     .all()
-    .filter((job) => job.scoredHash !== hashDescription(job.descriptionText))
+    .filter((job) => rescore || job.scoredHash !== hashDescription(job.descriptionText))
     .sort((a, b) => urgency(b) - urgency(a));
 }
 
@@ -130,13 +135,14 @@ export async function estimateScoring(
   db: Db,
   profile = getUsableProfile(),
   fetchFn?: typeof fetch,
+  options: Pick<ScoringOptions, "rescore"> = {},
 ): Promise<ScoringEstimate> {
   const { ai: settings, scoring } = getSettings(db);
   const prices =
     settings.provider === "openrouter"
       ? await getOpenRouterPrices(settings.scoringModel, { fetchFn })
       : getAnthropicPrices(settings.scoringModel);
-  const { ai, free, cost } = plan(db, profile, prices);
+  const { ai, free, cost } = plan(db, profile, prices, options);
   return {
     ai: ai.length,
     free: free.length,
