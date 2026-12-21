@@ -1,6 +1,7 @@
 import { getApplication } from "@jobpilot/core/applications";
 import { getDb } from "@jobpilot/core/db";
 import { getDuplicates, getJob, getJobPriority, isPartial } from "@jobpilot/core/jobs";
+import { getBoardSearch } from "@jobpilot/core/fetch/discover";
 import { getPriorityLevel } from "@jobpilot/core/scoring/priority";
 import { getSettings } from "@jobpilot/core/settings";
 import { formatAge, formatDate, formatDateTime, toDateInput } from "@jobpilot/core/time";
@@ -19,6 +20,18 @@ import { MarkApplied } from "./mark-applied";
 import { PasteDescription } from "./paste-description";
 import { ScoreJob } from "./score-job";
 import { UndoApplied } from "./undo-applied";
+
+/** Where the full description could come from. Adzuna's own links are never opened. */
+function describeSearch(
+  job: { source: string; company: string },
+  search: ReturnType<typeof getBoardSearch>,
+): string {
+  if (job.source !== "adzuna") return "The job board only gives this much. The score is less reliable.";
+  if (!search) return `Adzuna only shares an excerpt. The next fetch looks for ${job.company}'s own job board to get the full text.`;
+  if (search.result === "removed") return `Adzuna only shares an excerpt, and you removed ${job.company}'s board from the watchlist.`;
+  if (search.result === "found") return `Adzuna only shares an excerpt. ${job.company}'s board was found, but not this job on it.`;
+  return `Adzuna only shares an excerpt. No public board was found for ${job.company} on ${formatDate(search.checkedAt)}. JobPilot looks again after 30 days.`;
+}
 
 function findJob(id: string) {
   const job = /^\d+$/.test(id) ? getJob(getDb(), Number(id)) : undefined;
@@ -39,7 +52,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const priorityLine = priority !== null && (
     <p className="mt-1 text-sm">
       <span className="font-medium">
-        Priority {Math.round(priority)} · {getPriorityLevel(priority, getSettings(getDb()).scoring)}
+        Priority {Math.round(priority)} · {getPriorityLevel(priority, job.fitScore, getSettings(getDb()).scoring)}
       </span>
       <span className="block text-muted-foreground">
         Priority combines match, freshness, shortlist and watchlist.
@@ -120,7 +133,17 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
 
         {!job.duplicateOfId &&
           (job.fitDetails ? (
-            <Fit jobId={job.id} score={job.fitScore} details={job.fitDetails} priority={priorityLine}>
+            <Fit
+              jobId={job.id}
+              score={job.fitScore}
+              details={job.fitDetails}
+              priority={priorityLine}
+              // Scores from before confidence was stored: judge by the description now.
+              lowConfidence={
+                job.fitDetails.method === "ai" &&
+                (job.fitDetails.confidence === "low" || (job.fitDetails.confidence === undefined && partial))
+              }
+            >
               <ScoreJob jobId={job.id} scored />
             </Fit>
           ) : (
@@ -178,15 +201,15 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               </h2>
               <CopyButton text={job.descriptionText} />
             </div>
-            {partial && (
-              <div className="mt-2 space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  {job.source === "adzuna"
-                    ? "Adzuna only shares an excerpt."
-                    : "This looks like only part of the description."}{" "}
-                  The score is better with the full text: open the posting, copy it, and paste it here.
-                </p>
-                <PasteDescription jobId={job.id} />
+            {partial && !job.duplicateOfId && (
+              <div className="mt-2 space-y-2 text-sm text-muted-foreground">
+                <p>{describeSearch(job, getBoardSearch(getDb(), job.companyKey))}</p>
+                <details>
+                  <summary className="cursor-pointer">Can&apos;t wait? Paste the full description yourself</summary>
+                  <div className="mt-2">
+                    <PasteDescription jobId={job.id} />
+                  </div>
+                </details>
               </div>
             )}
             {/* Plain text on purpose: the posting's HTML is untrusted. */}

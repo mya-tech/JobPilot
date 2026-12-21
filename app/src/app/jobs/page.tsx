@@ -1,16 +1,18 @@
 import { listCompanies } from "@jobpilot/core/companies";
 import { getDb } from "@jobpilot/core/db";
-import { JOB_STATUSES } from "@jobpilot/core/db/schema";
-import { countAdzunaCalls, getFetchWarnings } from "@jobpilot/core/fetch";
+import { JOB_SOURCES, JOB_STATUSES } from "@jobpilot/core/db/schema";
+import { countAdzunaCalls, getLastFetch } from "@jobpilot/core/fetch";
 import { listJobs } from "@jobpilot/core/jobs";
 import { getRunProgress } from "@jobpilot/core/runs";
 import { getMissingKey } from "@jobpilot/core/scoring/providers";
 import { getSettings } from "@jobpilot/core/settings";
 import { formatAge } from "@jobpilot/core/time";
+import { XIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, getStatusLabel, JobBadges, Match, Priority } from "@/components/badge";
 import { formatLocation } from "@/components/location";
+import { describeBySource, SOURCE_LABELS } from "@/components/sources";
 import { EmptyState, Page } from "@/components/page";
 import { ScoreButton } from "@/components/score-button";
 import { Button } from "@/components/ui/button";
@@ -22,8 +24,11 @@ import { ReapplyFilters } from "./reapply-filters";
 export const metadata: Metadata = { title: "Jobs" };
 
 const PAGE_SIZE = 50;
+/** Shorter than the badges, so the filter row fits on one line. */
+const FILTER_STATUS_LABELS: Partial<Record<string, string>> = { filtered: "Filtered", too_old: "Too old" };
 const STATUSES = [...JOB_STATUSES, "applied"] as const;
-const selectClass = "h-8 rounded-lg border border-input bg-background px-2 text-sm";
+// On one row (xl), each select gives up width rather than pushing the row past the edge.
+const selectClass = "h-8 shrink-0 rounded-lg border border-input bg-background px-2 text-sm xl:min-w-0 xl:shrink";
 
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const params = await searchParams;
@@ -32,6 +37,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     q: get("q"),
     status: get("status"),
     remote: get("remote"),
+    source: get("source"),
     type: get("type"),
     open: get("open"),
     sort: get("sort"),
@@ -42,6 +48,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     search: query.q,
     status: STATUSES.find((status) => status === query.status),
     remote: query.remote === "yes" ? true : query.remote === "no" ? false : undefined,
+    source: JOB_SOURCES.find((source) => source === query.source),
     closed: query.open === "no",
     internship: query.type === "internship" ? true : query.type === "job" ? false : undefined,
     sort: query.sort === "newest" || query.sort === "match" ? query.sort : "priority",
@@ -53,7 +60,9 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
 
   const companies = listCompanies(db);
   const failing = companies.filter((company) => company.status === "error").length;
-  const warnings = getFetchWarnings(db);
+  const lastFetch = getLastFetch(db);
+  const warnings = lastFetch?.warnings ?? [];
+  const bySource = describeBySource(lastFetch?.newBySource);
   const adzunaCalls = countAdzunaCalls(db);
   const filtered = Object.values(query).some(Boolean);
 
@@ -72,12 +81,17 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     >
       <AddJob />
 
-      {(warnings.length > 0 || adzunaCalls > 0) && (
+      {lastFetch && (
         <details className="mt-3 rounded-xl border px-4 py-3 text-sm">
           <summary className="cursor-pointer">
-            {warnings.length} {warnings.length === 1 ? "warning" : "warnings"} from the last fetch · Adzuna calls
-            used: {adzunaCalls}
+            Last fetch: {lastFetch.new ?? 0} new{bySource && ` (${bySource})`} · {warnings.length}{" "}
+            {warnings.length === 1 ? "warning" : "warnings"} · Adzuna calls used: {adzunaCalls}
           </summary>
+          {(lastFetch.discovered?.length ?? 0) > 0 && (
+            <p className="mt-2 text-muted-foreground">
+              Boards found and added to the watchlist: {lastFetch.discovered?.join(", ")}
+            </p>
+          )}
           <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
             {warnings.map((warning) => (
               <li key={warning}>{warning}</li>
@@ -86,32 +100,41 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         </details>
       )}
 
-      <form className="mt-6 flex flex-wrap items-center gap-2" role="search">
+      {/* One row on desktop. Short placeholder labels keep it narrow; each select still has a name for screen readers. */}
+      <form className="mt-6 flex flex-wrap items-center gap-2 xl:flex-nowrap xl:gap-1.5" role="search">
         <Input
           type="search"
           name="q"
           defaultValue={query.q}
           aria-label="Search"
           placeholder="Title, company or location"
-          className="w-full sm:w-64"
+          className="w-full sm:w-64 xl:w-auto xl:min-w-32 xl:flex-1"
         />
         <select name="status" defaultValue={query.status} aria-label="Status" className={selectClass}>
-          <option value="">Any status</option>
+          <option value="">Status</option>
           {STATUSES.map((status) => (
             <option key={status} value={status}>
-              {getStatusLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
+              {FILTER_STATUS_LABELS[status] ?? getStatusLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
+            </option>
+          ))}
+        </select>
+        <select name="source" defaultValue={query.source} aria-label="Source" className={selectClass}>
+          <option value="">Source</option>
+          {JOB_SOURCES.map((source) => (
+            <option key={source} value={source}>
+              {SOURCE_LABELS[source]}
             </option>
           ))}
         </select>
         <select name="remote" defaultValue={query.remote} aria-label="Remote" className={selectClass}>
-          <option value="">Remote or not</option>
+          <option value="">Remote?</option>
           <option value="yes">Remote</option>
           <option value="no">Not remote</option>
         </select>
         <select name="type" defaultValue={query.type} aria-label="Internships" className={selectClass}>
-          <option value="">Jobs and internships</option>
-          <option value="job">No internships</option>
-          <option value="internship">Internships only</option>
+          <option value="">All types</option>
+          <option value="job">Jobs only</option>
+          <option value="internship">Internships</option>
         </select>
         <select name="open" defaultValue={query.open} aria-label="Open or closed" className={selectClass}>
           <option value="">Open</option>
@@ -122,12 +145,14 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           <option value="match">Best match</option>
           <option value="newest">Newest</option>
         </select>
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" className="shrink-0">
           Search
         </Button>
         {filtered && (
-          <Button asChild variant="ghost">
-            <Link href="/jobs">Clear</Link>
+          <Button asChild variant="ghost" size="icon" className="shrink-0">
+            <Link href="/jobs" aria-label="Clear filters" title="Clear filters">
+              <XIcon aria-hidden />
+            </Link>
           </Button>
         )}
       </form>
@@ -192,7 +217,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
                       <Match score={job.fitScore} />
                     </td>
                     <td>
-                      <Priority priority={job.priority} scoring={scoring} />
+                      <Priority priority={job.priority} match={job.fitScore} scoring={scoring} />
                     </td>
                     <td className="hidden sm:table-cell">
                       <JobBadges job={job} />

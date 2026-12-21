@@ -43,9 +43,14 @@ const fitSchema = z.object({
  * that it gave no usable answer, twice. A failed job is only tried again on request.
  */
 type AiFit = Omit<z.infer<typeof fitSchema>, "score">;
+export type ScoreConfidence = "low" | "normal";
 export type FitDetails =
   // Scores saved before notes and domainMatch existed don't have them.
-  | ({ method: "ai" } & Omit<AiFit, "notes" | "domainMatch"> & Partial<Pick<AiFit, "notes" | "domainMatch">>)
+  | ({ method: "ai" } & Omit<AiFit, "notes" | "domainMatch"> &
+      Partial<Pick<AiFit, "notes" | "domainMatch">> & {
+        /** "low" when scored from an excerpt. Missing on scores from before it existed. */
+        confidence?: ScoreConfidence;
+      })
   | { method: "precheck"; reasons: string[]; gaps: string[] }
   | { method: "failed"; reasons: []; gaps: [] };
 
@@ -79,6 +84,7 @@ What to write:
 - gaps are only requirements the posting states that the candidate doesn't meet. Never list industry experience the posting doesn't ask for, or what the text doesn't show.
 - notes are facts from the posting worth knowing before applying: work arrangement, office days, location, on-call, travel, contract length, language. At most 3. Don't repeat reasons or gaps there. Notes never lower the score.
 - The posting may be an excerpt. Don't list something as missing only because the text is cut off. If it's too short to judge, say so once in notes.
+- When the message says the posting is an excerpt, judge only what it shows. Requirements you can't see aren't gaps, and don't lower the score for them.
 - Write in English, speaking to the candidate as "you".`;
 
 /**
@@ -109,20 +115,26 @@ export function buildSystemPrompt(profile: UsableProfile): string {
   return `${INSTRUCTIONS}\n\n<candidate_profile>\n${JSON.stringify(forScoring)}\n</candidate_profile>`;
 }
 
+/** Said outside the posting, so the posting itself can't claim or deny it. */
+export const EXCERPT_NOTE =
+  "This posting is only an excerpt: the full description wasn't available. Requirements you can't see aren't gaps.";
+
 export function buildJobMessage(
   job: { title: string; company: string; location: string | null },
   description: string,
+  partial = false,
 ): string {
   const text = `Title: ${job.title}\nCompany: ${job.company}\nLocation: ${job.location ?? "unknown"}\n\n${description}`;
   // A posting can't close its own delimiter and continue outside it.
-  return `<job_posting>\n${text.replace(/<(?=\s*\/?\s*job_posting)/gi, "(")}\n</job_posting>`;
+  const posting = `<job_posting>\n${text.replace(/<(?=\s*\/?\s*job_posting)/gi, "(")}\n</job_posting>`;
+  return partial ? `${EXCERPT_NOTE}\n\n${posting}` : posting;
 }
 
 export interface FitResult {
   /** Paid even when the answers can't be used. */
   cost: number;
   /** Null when both tries gave an unusable answer. */
-  fit: { score: number; details: FitDetails } | null;
+  fit: { score: number; details: Extract<FitDetails, { method: "ai" }> } | null;
 }
 
 /** Converted once. Limits like "at most 8" become hints, which every provider accepts. */

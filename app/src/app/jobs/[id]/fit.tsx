@@ -23,6 +23,7 @@ export function Fit({
   score,
   details,
   priority,
+  lowConfidence = false,
   children,
 }: {
   jobId: number;
@@ -30,6 +31,8 @@ export function Fit({
   details: FitDetails;
   /** "Priority 74 · High", shown under the title. */
   priority: React.ReactNode;
+  /** Scored from an excerpt. */
+  lowConfidence?: boolean;
   /** Actions shown next to the title. */
   children?: React.ReactNode;
 }) {
@@ -56,6 +59,11 @@ export function Fit({
         {children}
       </div>
       {priority}
+      {lowConfidence && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Low confidence: scored from an excerpt. It&apos;s scored again when the full description is found.
+        </p>
+      )}
       <div className="mt-3 space-y-4 text-sm">
         {details.method === "ai" && (
           <div className="flex flex-wrap gap-1">

@@ -9,6 +9,7 @@
     "./applications": "./src/applications/manual.ts",
     "./companies": "./src/companies/list.ts",
     "./fetch": "./src/fetch/run.ts",
+    "./fetch/discover": "./src/fetch/discover.ts",
     "./jobs": "./src/jobs/list.ts",
     "./jobs/manual": "./src/jobs/manual.ts",
     "./knowledge": "./src/knowledge/usable.ts",

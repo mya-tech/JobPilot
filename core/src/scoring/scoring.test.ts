@@ -9,6 +9,7 @@ import { getJob, listJobs } from "../jobs/list";
 import { pasteDescription } from "../jobs/manual";
 import { retryScore } from "../jobs/review";
 import { saveJobs } from "../jobs/save";
+import { discoverBoards } from "../fetch/discover";
 import type { NormalizedJob } from "../sources/normalize";
 import { getToday } from "../jobs/today";
 import { profileSchema } from "../knowledge/schema";
@@ -19,7 +20,7 @@ import { updateSettings } from "../settings/store";
 import exampleProfile from "../../../data/profile.example.json";
 import { getMonthlySpend } from "./cost";
 import { cleanDescription, hashDescription } from "./description";
-import { buildJobMessage, buildSystemPrompt } from "./fit";
+import { buildJobMessage, buildSystemPrompt, EXCERPT_NOTE } from "./fit";
 import { findSkills, isWorthScoring } from "./precheck";
 import { getMatchLabel, getPriority, getPriorityLevel, getTier, SHORTLIST_BOOST } from "./priority";
 import { createProvider, getMissingKey, MissingKeyError, type Provider } from "./providers";
@@ -760,7 +761,8 @@ describe("match and priority labels", () => {
 
   it("turns priority into High, Medium or Low with the thresholds in Settings", () => {
     const { scoring } = DEFAULT_SETTINGS;
-    expect([45, 40, 39.9, 20, 19.9, 0, null].map((p) => getPriorityLevel(p, scoring))).toEqual([
+    // With a strong match, the priority number decides.
+    expect([45, 40, 39.9, 20, 19.9, 0, null].map((p) => getPriorityLevel(p, 90, scoring))).toEqual([
       "High",
       "High",
       "Medium",
@@ -769,7 +771,25 @@ describe("match and priority labels", () => {
       "Low",
       null,
     ]);
-    expect(getPriorityLevel(45, { priorityHighMin: 50, priorityMediumMin: 30 })).toBe("Medium");
+    expect(getPriorityLevel(45, 90, { ...scoring, priorityHighMin: 50, priorityMediumMin: 30 })).toBe("Medium");
+    expect(getPriorityLevel(null, null, scoring)).toBeNull();
+  });
+
+  it("needs a Good match for High and a Stretch for Medium, however fresh the job is", () => {
+    const { scoring, freshness } = DEFAULT_SETTINGS;
+    const fresh = (match: number) => getPriorityLevel(getPriority(match, "priority", 1, freshness), match, scoring);
+    expect(fresh(70)).toBe("High");
+    expect(fresh(69)).toBe("Medium");
+    expect(fresh(62)).toBe("Medium");
+    expect(fresh(55)).toBe("Medium");
+    expect(fresh(54)).toBe("Low");
+    expect(fresh(52)).toBe("Low");
+    expect(fresh(50)).toBe("Low");
+    // Shortlisting and the watchlist boost can't lift a Weak match either.
+    expect(getPriorityLevel(getPriority(52, "priority", 1.5, freshness, true), 52, scoring)).toBe("Low");
+    // The gates are Settings.
+    expect(getPriorityLevel(62, 62, { ...scoring, highMinMatch: 60, mediumMinMatch: 50 })).toBe("High");
+    expect(() => updateSettings(db, { scoring: { highMinMatch: 55 } }, "ui")).toThrow();
   });
 
   it("refuses a High threshold that isn't above Medium", () =>
@@ -783,5 +803,62 @@ describe("match and priority labels", () => {
     const unscored = addJob({ postedAt: ago(1) });
     expect(listJobs(db, { sort: "match" }, now).map((job) => job.id)).toEqual([oldBest, freshGood, unscored]);
     expect(listJobs(db, {}, now).map((job) => job.id)).toEqual([freshGood, oldBest, unscored]);
+  });
+});
+
+describe("excerpts", () => {
+  const excerpt = "We need a React developer for our learning platform. Experience with TypeScript is a plus.";
+
+  it("tells the AI when it only has an excerpt, and stores the score as low confidence", async () => {
+    const adzuna = addJob({ source: "adzuna", descriptionText: REACT_JOB });
+    const short = addJob({ descriptionText: excerpt });
+    const full = addJob();
+    await score();
+    const messages = requests.map((r) => r.body.messages.at(-1).content as string);
+    expect(messages.filter((m) => m.startsWith(EXCERPT_NOTE))).toHaveLength(2);
+    // Outside the posting, so the posting can't fake it.
+    expect(messages.every((m) => !m.includes(`<job_posting>\n${EXCERPT_NOTE}`))).toBe(true);
+    expect(buildSystemPrompt(profile)).toContain("When the message says the posting is an excerpt");
+    const confidence = (id: number) => {
+      const details = getJob(db, id)?.fitDetails;
+      return details?.method === "ai" ? details.confidence : undefined;
+    };
+    expect([confidence(adzuna), confidence(short), confidence(full)]).toEqual(["low", "low", "normal"]);
+  });
+
+  it("scores again by itself when a fetch brings the full description", async () => {
+    const id = addJob({ source: "greenhouse", externalId: "gh-1", descriptionText: excerpt });
+    await score();
+    const row = getJob(db, id)!;
+    const refetch = (descriptionText: string) =>
+      db.transaction((tx) => saveJobs(tx, [{ ...toNormalized(row), descriptionText }], null));
+
+    // Another excerpt isn't worth paying for.
+    expect(refetch(`${excerpt} Apply now.`).rescoreIds).toEqual([]);
+    const fuller = refetch(REACT_JOB);
+    expect(fuller.rescoreIds).toEqual([id]);
+
+    reply = () => fit({ score: 74 });
+    const result = await scoreAfterFetch(db, fuller.rescoreIds, { provider: await openRouter(), profile });
+    expect(result).toEqual({ stats: expect.objectContaining({ ai: 1 }) });
+    expect(getJob(db, id)).toMatchObject({ fitScore: 74, fitDetails: { confidence: "normal" } });
+
+    // Scored with confidence now, so a later change waits for the next "Score jobs".
+    expect(refetch(`${REACT_JOB} More text.`).rescoreIds).toEqual([]);
+  });
+
+  it("scores the board's copy found for an Adzuna job", async () => {
+    const adzuna = addJob({ source: "adzuna", company: "Lev", companyKey: "lev", title: "Junior Software Engineer", descriptionText: excerpt });
+    await score();
+    const leverFixture = (await import("../sources/fixtures/lever.json")).default;
+    const found = await discoverBoards(db, DEFAULT_SETTINGS.filters, {
+      fetchFn: async (url) =>
+        String(url).includes("api.lever.co") ? Response.json(leverFixture) : new Response("", { status: 404 }),
+    });
+    expect(found.newIds).toHaveLength(1);
+    expect(getJob(db, adzuna)?.duplicateOfId).toBe(found.newIds[0]);
+    reply = () => fit({ score: 70 });
+    await scoreAfterFetch(db, found.newIds, { provider: await openRouter(), profile });
+    expect(getJob(db, found.newIds[0]!)?.fitScore).toBe(70);
   });
 });

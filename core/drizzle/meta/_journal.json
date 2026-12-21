@@ -36,6 +36,13 @@
       "when": 1797812108878,
       "tag": "0004_partial_descriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797832510039,
+      "tag": "0005_board_discovery",
+      "breakpoints": true
     }
   ]
 }

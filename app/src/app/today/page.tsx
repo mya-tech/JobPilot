@@ -57,7 +57,7 @@ function TopJob({ job, scoring }: { job: ListedJob; scoring: Settings["scoring"]
           <div className="flex gap-1.5">
             <dt className="text-muted-foreground">Priority</dt>
             <dd>
-              <Priority priority={job.priority} scoring={scoring} />
+              <Priority priority={job.priority} match={job.fitScore} scoring={scoring} />
             </dd>
           </div>
           <div className="flex items-center gap-1.5">

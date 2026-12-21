@@ -128,15 +128,25 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           />
           <NumberField
             label="High priority from"
-            hint="Priority at or above this is High. About the top 15% of jobs."
+            hint="Priority at or above this can be High. Each job's page shows its priority number."
             step={1}
             {...field("scoring", "priorityHighMin")}
           />
           <NumberField
+            label="High also needs a match of"
+            hint="70 is a Good match. Fresher jobs never make a weaker match High."
+            {...field("scoring", "highMinMatch")}
+          />
+          <NumberField
             label="Medium priority from"
-            hint="Below this is Low. Each job's page shows its priority number."
+            hint="Below this is Low."
             step={1}
             {...field("scoring", "priorityMediumMin")}
+          />
+          <NumberField
+            label="Medium also needs a match of"
+            hint="55 is a Stretch. A Weak match is always Low."
+            {...field("scoring", "mediumMinMatch")}
           />
           <NumberField
             label="Requests at the same time"

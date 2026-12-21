@@ -62,12 +62,14 @@ export function Match({ score }: { score: number | null }) {
 /** High, Medium or Low, with the number in a tooltip. "—" when not scored. */
 export function Priority({
   priority,
+  match,
   scoring,
 }: {
   priority: number | null;
-  scoring: Pick<Settings["scoring"], "priorityHighMin" | "priorityMediumMin">;
+  match: number | null;
+  scoring: Settings["scoring"];
 }) {
-  const level = getPriorityLevel(priority, scoring);
+  const level = getPriorityLevel(priority, match, scoring);
   if (level === null || priority === null) {
     return <span className="text-muted-foreground" aria-label="No priority, not scored">—</span>;
   }

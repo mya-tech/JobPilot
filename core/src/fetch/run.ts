@@ -1,9 +1,10 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { companies, runs } from "../db/schema";
+import { companies, type JOB_SOURCES, jobs, runs } from "../db/schema";
 import { startRun } from "../runs";
 import { skipOldJobs } from "../jobs/review";
+import { discoverBoards } from "./discover";
 import { getCompanyJobs, type SaveResult, saveBoard, saveJobs } from "../jobs/save";
 import type { Settings } from "../settings/schema";
 import { getSettings } from "../settings/store";
@@ -17,9 +18,15 @@ const CONCURRENCY = 3;
 /** A site that showed a CAPTCHA is left alone for a day. */
 const BLOCKED_FOR_MS = 24 * 60 * 60_000;
 
-export interface FetchStats extends Omit<SaveResult, "newIds"> {
+export interface FetchStats extends Omit<SaveResult, "newIds" | "rescoreIds"> {
   /** New jobs to score: they passed the filters and aren't too old. */
   newJobIds: number[];
+  /** Jobs scored from an excerpt that now have their full description. */
+  rescoreJobIds: number[];
+  /** New jobs per source, e.g. { greenhouse: 3, adzuna: 2 }. */
+  newBySource: Partial<Record<(typeof JOB_SOURCES)[number], number>>;
+  /** Companies whose own board was found from an Adzuna job, and added to the watchlist. */
+  discovered: string[];
   /** New jobs that got older than the maximum age since the last fetch. */
   tooOld: number;
   /** Companies to check, and how many are done. */
@@ -67,11 +74,19 @@ async function fetchCompany(
   }
 
   const adapter = source && ADAPTERS[source];
-  if (!adapter || source === "other") return { new: 0, updated: 0, closed: 0, newIds: [] };
+  if (!adapter || source === "other") return { new: 0, updated: 0, closed: 0, newIds: [], rescoreIds: [] };
   if (!company.slug) throw new Error("The board name (slug) is missing");
   const board = { company: company.name, slug: company.slug };
   const json = await getJson(adapter.boardUrl(board.slug), http);
   return saveBoard(db, { company: company.name, source }, adapter.parse(json, board), filters);
+}
+
+function countBySource(db: Db, ids: number[]): FetchStats["newBySource"] {
+  const counts: FetchStats["newBySource"] = {};
+  for (const { source } of db.select({ source: jobs.source }).from(jobs).where(inArray(jobs.id, ids)).all()) {
+    counts[source] = (counts[source] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /** Fetches every company on the watchlist that has an adapter. One failure doesn't stop the rest. */
@@ -97,6 +112,9 @@ export async function runFetch(
     updated: 0,
     closed: 0,
     newJobIds: [],
+    rescoreJobIds: [],
+    newBySource: {},
+    discovered: [],
     tooOld: 0,
     errors: 0,
     adzunaCalls: 0,
@@ -116,6 +134,7 @@ export async function runFetch(
         stats.updated += result.updated;
         stats.closed += result.closed;
         stats.newJobIds.push(...result.newIds);
+        stats.rescoreJobIds.push(...result.rescoreIds);
       } catch (error) {
         lastError = describeError(error);
         if (error instanceof BotCheckError) {
@@ -154,6 +173,7 @@ export async function runFetch(
     stats.new += saved.new;
     stats.updated += saved.updated;
     stats.newJobIds.push(...saved.newIds);
+    stats.rescoreJobIds.push(...saved.rescoreIds);
     if (result.refused) stats.warnings.push(`Adzuna was stopped for this run: ${result.refused}.`);
     if (result.error) {
       stats.warnings.push(`Adzuna failed: ${describeError(result.error)}`);
@@ -170,7 +190,13 @@ export async function runFetch(
         "Adzuna was skipped. Add ADZUNA_APP_ID and ADZUNA_APP_KEY to .env.local to use it.",
       );
     }
+    // After Adzuna, so this fetch's Adzuna jobs are searched too.
+    const discovery = await discoverBoards(db, filters, http);
+    stats.discovered = discovery.discovered;
+    stats.newJobIds.push(...discovery.newIds);
+    stats.new += discovery.newIds.length;
     stats.tooOld = skipOldJobs(db, "ui");
+    stats.newBySource = countBySource(db, stats.newJobIds);
   } catch (error) {
     saveRun({ status: "failed", error: describeError(error), finishedAt: new Date(), stats });
     throw error;
@@ -189,6 +215,18 @@ export async function runFetch(
 export function countAdzunaCalls(db: Db): number {
   const calls = sql<number | null>`sum(json_extract(${runs.stats}, '$.adzunaCalls'))`;
   return db.select({ calls }).from(runs).get()?.calls ?? 0;
+}
+
+/** The last finished fetch, for the summary on the Jobs page. */
+export function getLastFetch(db: Db): Partial<FetchStats> | null {
+  const run = db
+    .select()
+    .from(runs)
+    .where(and(eq(runs.kind, "fetch"), eq(runs.status, "ok")))
+    .orderBy(desc(runs.id))
+    .limit(1)
+    .get();
+  return (run?.stats as Partial<FetchStats> | undefined) ?? null;
 }
 
 /** Warnings of the last finished fetch. */

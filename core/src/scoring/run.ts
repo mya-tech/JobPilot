@@ -6,7 +6,8 @@ import { STALE_AFTER_MS, startRun } from "../runs";
 import { getSettings } from "../settings/store";
 import { estimateCacheCost, estimateJobCost, getAnthropicPrices, getOpenRouterPrices, getMonthlySpend, type Prices } from "./cost";
 import { cleanDescription, hashDescription } from "./description";
-import { askForFit, buildJobMessage, buildSystemPrompt, type FitDetails } from "./fit";
+import { isJobPartial } from "../jobs/partial";
+import { askForFit, buildJobMessage, buildSystemPrompt, type FitDetails, type ScoreConfidence } from "./fit";
 import { isWorthScoring } from "./precheck";
 import { createProvider, getMissingKey, type Provider, ProviderError } from "./providers";
 import { getPriority, getTier } from "./priority";
@@ -100,7 +101,7 @@ const getBoosts = (db: Db) =>
 function plan(db: Db, profile: UsableProfile, prices: Prices, options: ScoringOptions = {}) {
   const system = buildSystemPrompt(profile);
   const free: Job[] = [];
-  const ai: { job: Job; message: string; estimate: number }[] = [];
+  const ai: { job: Job; message: string; estimate: number; confidence: ScoreConfidence }[] = [];
   for (const job of getJobsToScore(db, options)) {
     const description = cleanDescription(job.descriptionText);
     // The title counts too: "React Developer" says a lot. When I ask for one job, I want the AI's view.
@@ -108,8 +109,14 @@ function plan(db: Db, profile: UsableProfile, prices: Prices, options: ScoringOp
       free.push(job);
       continue;
     }
-    const message = buildJobMessage(job, description);
-    ai.push({ job, message, estimate: estimateJobCost(system, message, prices) });
+    const partial = isJobPartial(job);
+    const message = buildJobMessage(job, description, partial);
+    ai.push({
+      job,
+      message,
+      estimate: estimateJobCost(system, message, prices),
+      confidence: partial ? "low" : "normal",
+    });
   }
   const cost = ai.length === 0 ? 0 : ai.reduce((sum, { estimate }) => sum + estimate, estimateCacheCost(system, prices));
   return { system, free, ai, cost };
@@ -192,7 +199,7 @@ export async function runScoring(db: Db, options: ScoringOptions = {}): Promise<
       const { cost, fit } = await askForFit(provider, system, next.message, next.job.title);
       stats.cost += cost;
       if (fit) {
-        saveScore(next.job, fit.score, fit.details);
+        saveScore(next.job, fit.score, { ...fit.details, confidence: next.confidence });
         stats.ai++;
       } else {
         saveScore(next.job, null, { method: "failed", reasons: [], gaps: [] });

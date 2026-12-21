@@ -43,3 +43,21 @@ export function isSameJob(a: Comparable, b: Comparable): boolean {
     places(a.location).some((place) => placesB.includes(place))
   );
 }
+
+/**
+ * Looser, for finding the board copy of an Adzuna job: one title may add words to
+ * the other ("Software Engineer II - NodeJs" and "Software Engineer II"). Use it
+ * only when exactly one job on the board matches, so it can't pick between two.
+ */
+export function isLikelySameJob(a: Comparable, b: Comparable): boolean {
+  if (isSameJob(a, b)) return true;
+  const [titleA, titleB] = [words(a.title), words(b.title)];
+  const [small, large] = titleA.size <= titleB.size ? [titleA, titleB] : [titleB, titleA];
+  const placesB = places(b.location);
+  return (
+    small.size >= 2 &&
+    [...small].every((w) => large.has(w)) &&
+    levels(titleA) === levels(titleB) &&
+    places(a.location).some((place) => placesB.includes(place))
+  );
+}

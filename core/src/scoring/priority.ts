@@ -77,12 +77,23 @@ export function getMatchLabel(score: number | null): MatchLabel | null {
 
 export type PriorityLevel = "High" | "Medium" | "Low";
 
-/** Thresholds from Settings. Null when the job has no score, so no priority. */
+type PriorityThresholds = Pick<
+  Settings["scoring"],
+  "priorityHighMin" | "priorityMediumMin" | "highMinMatch" | "mediumMinMatch"
+>;
+
+/**
+ * High, Medium or Low from the priority number, then capped by the match score:
+ * High needs a Good match or better, Medium a Stretch, so a Weak match is always
+ * Low however fresh it is. Null when the job has no score, so no priority.
+ */
 export function getPriorityLevel(
   priority: number | null,
-  { priorityHighMin, priorityMediumMin }: Pick<Settings["scoring"], "priorityHighMin" | "priorityMediumMin">,
+  match: number | null,
+  { priorityHighMin, priorityMediumMin, highMinMatch, mediumMinMatch }: PriorityThresholds,
 ): PriorityLevel | null {
-  if (priority === null) return null;
-  if (priority >= priorityHighMin) return "High";
-  return priority >= priorityMediumMin ? "Medium" : "Low";
+  if (priority === null || match === null) return null;
+  if (priority >= priorityHighMin && match >= highMinMatch) return "High";
+  if (priority >= priorityMediumMin && match >= mediumMinMatch) return "Medium";
+  return "Low";
 }

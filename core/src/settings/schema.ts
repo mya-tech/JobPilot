@@ -36,6 +36,10 @@ const sections = {
     priorityHighMin: number().min(0).max(300),
     /** Priority at or above this is "Medium". Below is "Low". */
     priorityMediumMin: number().min(0).max(300),
+    /** "High" also needs at least this match (70: a Good match). */
+    highMinMatch: score,
+    /** "Medium" also needs at least this match (55: a Stretch). Weaker matches are "Low". */
+    mediumMinMatch: score,
   }),
   ai: z.object({
     provider: z.enum(AI_PROVIDERS),
@@ -104,6 +108,13 @@ export const settingsSchema = z.object(sections).superRefine((s, ctx) => {
       code: "custom",
       path: ["scoring", "priorityHighMin"],
       message: "Must be higher than the Medium threshold",
+    });
+  }
+  if (s.scoring.highMinMatch <= s.scoring.mediumMinMatch) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["scoring", "highMinMatch"],
+      message: "Must be higher than the Medium match",
     });
   }
   if (s.caps.hardMax < s.caps.dailyCap) {
@@ -180,6 +191,8 @@ export const DEFAULT_SETTINGS: Settings = {
     concurrency: 5,
     priorityHighMin: 40,
     priorityMediumMin: 20,
+    highMinMatch: 70,
+    mediumMinMatch: 55,
   },
   ai: { provider: "openrouter", scoringModel: DEFAULT_SCORING_MODELS.openrouter },
   freshness: {

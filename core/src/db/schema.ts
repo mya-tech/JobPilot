@@ -64,7 +64,23 @@ export const companies = sqliteTable("companies", {
   lastError: text("last_error"),
   /** When its job site last answered with a CAPTCHA. */
   blockedAt: timestamp("blocked_at"),
+  /** Found by JobPilot from an Adzuna job, not added by me. I can remove it. */
+  discoveredAt: timestamp("discovered_at"),
   createdAt: createdAt(),
+});
+
+export const BOARD_SEARCH_RESULTS = ["found", "not_found", "removed"] as const;
+
+/**
+ * One search per company for its own job board, so it isn't repeated every
+ * fetch. "not_found" is tried again after 30 days; "removed" never.
+ */
+export const boardSearches = sqliteTable("board_searches", {
+  companyKey: text("company_key").primaryKey(),
+  result: text("result", { enum: BOARD_SEARCH_RESULTS }).notNull(),
+  /** The watchlist company it led to, when found. */
+  foundKey: text("found_key"),
+  checkedAt: timestamp("checked_at").notNull(),
 });
 
 export const jobs = sqliteTable(

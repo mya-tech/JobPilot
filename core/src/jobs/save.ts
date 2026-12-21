@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { applications, jobs } from "../db/schema";
 import { isTooOld } from "../scoring/priority";
+import { isJobPartial } from "./partial";
 import type { Settings } from "../settings/schema";
 import type { NormalizedJob } from "../sources/normalize";
 import { toCompanyKey } from "../text";
@@ -35,8 +36,13 @@ export function linkDuplicate(tx: Tx, id: number) {
     )
     .all()
     .find((candidate) => isSameJob(job, candidate));
-  if (!other) return;
+  if (other) linkPair(tx, job, other);
+}
 
+type Job = typeof jobs.$inferSelect;
+
+/** Makes the job from the better source the main one, and the other its copy. */
+export function linkPair(tx: Tx, job: Job, other: Job) {
   const [main, copy] = rank(job.source) > rank(other.source) ? [job, other] : [other, job];
   tx.update(jobs).set({ duplicateOfId: main.id }).where(eq(jobs.duplicateOfId, copy.id)).run();
   tx.update(jobs).set({ duplicateOfId: main.id }).where(eq(jobs.id, copy.id)).run();
@@ -64,7 +70,7 @@ export function saveJobs(
   filters: Settings["filters"] | null,
   now = new Date(),
 ): Omit<SaveResult, "closed"> {
-  const result = { new: 0, updated: 0, newIds: [] as number[] };
+  const result = { new: 0, updated: 0, newIds: [] as number[], rescoreIds: [] as number[] };
   for (const item of found) {
     const row = tx
       .select()
@@ -86,6 +92,10 @@ export function saveJobs(
         .where(eq(jobs.id, row.id))
         .run();
       result.updated++;
+      // Scored from an excerpt, and now the full text is here.
+      const lowConfidence = row.fitDetails?.method === "ai" && row.fitDetails.confidence === "low";
+      const fuller = job.descriptionText !== undefined && job.descriptionText !== row.descriptionText;
+      if (lowConfidence && fuller && !isJobPartial({ ...row, ...job })) result.rescoreIds.push(row.id);
     } else if (!filters || matchesFilters(item, filters)) {
       const job = item;
       const ats = job.source === "adzuna" || job.source === "manual" ? null : job.source;
@@ -116,6 +126,8 @@ export interface SaveResult {
   closed: number;
   /** New jobs that passed the filters and aren't too old. */
   newIds: number[];
+  /** Jobs scored from an excerpt that now have the full description. */
+  rescoreIds: number[];
 }
 
 export const getCompanyJobs = (db: Pick<Db, "select">, company: string, source: Source) =>

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const stats = await runFetch(db);
     scoringNewJobs = true;
     try {
-      return Response.json({ ...stats, scoring: await scoreAfterFetch(db, stats.newJobIds) });
+      return Response.json({ ...stats, scoring: await scoreAfterFetch(db, [...stats.newJobIds, ...stats.rescoreJobIds]) });
     } finally {
       scoringNewJobs = false;
     }

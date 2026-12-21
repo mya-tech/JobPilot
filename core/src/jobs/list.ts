@@ -1,16 +1,26 @@
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { AUTO_SKIPPED, applications, companies, type JOB_STATUSES, jobs, SENT_STATUSES } from "../db/schema";
+import {
+  AUTO_SKIPPED,
+  applications,
+  companies,
+  type JOB_SOURCES,
+  type JOB_STATUSES,
+  jobs,
+  SENT_STATUSES,
+} from "../db/schema";
 import { getPriority, getTier } from "../scoring/priority";
 import { getSettings } from "../settings/store";
 import { normalizeText } from "../text";
 import { isInternshipTitle } from "./extract";
+import { isPartial } from "./partial";
 
 export interface JobFilters {
   search?: string;
   /** "applied" means any application that was sent. The others leave those jobs out. */
   status?: (typeof JOB_STATUSES)[number] | "applied";
   remote?: boolean;
+  source?: (typeof JOB_SOURCES)[number];
   closed?: boolean;
   internship?: boolean;
   /**
@@ -40,12 +50,7 @@ const listColumns = {
   boost: companies.boost,
 };
 
-/** Shorter than this, a description is probably an excerpt. */
-export const PARTIAL_UNDER = 800;
-
-/** Adzuna only gives an excerpt, and some boards give very little. Unless I pasted the full text. */
-export const isPartial = (job: { source: string; descriptionLength: number; descriptionByMe: boolean }) =>
-  !job.descriptionByMe && (job.source === "adzuna" || job.descriptionLength < PARTIAL_UNDER);
+export { isJobPartial, isPartial, PARTIAL_UNDER } from "./partial";
 
 /** The title is all there is until the AI has read the posting. */
 const isInternship = ({ title, fitDetails }: Pick<typeof jobs.$inferSelect, "title" | "fitDetails">) =>
@@ -58,7 +63,7 @@ const isInternship = ({ title, fitDetails }: Pick<typeof jobs.$inferSelect, "tit
  */
 export function listJobs(
   db: Db,
-  { search = "", status, remote, closed = false, internship, sort = "priority" }: JobFilters = {},
+  { search = "", status, remote, source, closed = false, internship, sort = "priority" }: JobFilters = {},
   now = new Date(),
 ) {
   const rows = db
@@ -77,6 +82,7 @@ export function listJobs(
         status === "applied" ? isNotNull(applications.id) : undefined,
         status && status !== "applied" ? and(eq(jobs.status, status), isNull(applications.id)) : undefined,
         remote === undefined ? undefined : eq(jobs.remote, remote),
+        source === undefined ? undefined : eq(jobs.source, source),
       ),
     )
     .orderBy(desc(sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt})`), desc(jobs.id))
