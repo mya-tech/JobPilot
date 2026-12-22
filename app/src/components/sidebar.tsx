@@ -1,22 +1,36 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import {
   BriefcaseIcon,
+  EllipsisIcon,
   HistoryIcon,
   InboxIcon,
   MenuIcon,
   PanelLeftIcon,
+  PencilIcon,
   SearchIcon,
   SettingsIcon,
   SquarePenIcon,
   SunIcon,
+  Trash2Icon,
   UserIcon,
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { DropdownMenu } from "radix-ui";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { toast } from "sonner";
+import { deleteChatAction, renameChatAction } from "@/app/chat/actions";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 
 const NAV = [
   { href: "/today", label: "Today", icon: SunIcon },
@@ -54,7 +68,7 @@ const iconButton =
 
 function Logo() {
   return (
-    <Link href="/today" className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-lg font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <Link href="/" className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-lg font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       {/* The app's own icon, the same as the tab's. */}
       <svg viewBox="0 0 32 32" aria-hidden className="size-6 rounded-md">
         <rect width="32" height="32" rx="8" className="fill-foreground" />
@@ -65,14 +79,112 @@ function Logo() {
   );
 }
 
+type RecentChat = { id: number; title: string };
+
+const menuItem =
+  "flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-body outline-none data-highlighted:bg-secondary [&_svg]:size-4";
+
+/** A chat under "Recent", with a menu to rename or delete it. */
+function ChatRow({ chat, active, onNavigate }: { chat: RecentChat; active: boolean; onNavigate?: () => void }) {
+  const [renaming, setRenaming] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+
+  const rename = (title: string) =>
+    startTransition(async () => {
+      setRenaming(false);
+      if (title.trim() === chat.title || !title.trim()) return;
+      const { error } = await renameChatAction(chat.id, title);
+      if (error) toast.error(error);
+    });
+  const remove = () =>
+    startTransition(async () => {
+      setConfirming(false);
+      await deleteChatAction(chat.id);
+      if (active) router.push("/");
+    });
+
+  if (renaming) {
+    return (
+      <input
+        aria-label="Chat name"
+        defaultValue={chat.title}
+        autoFocus
+        maxLength={100}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={(event) => rename(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") setRenaming(false);
+        }}
+        className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-body outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      />
+    );
+  }
+
+  return (
+    <div className={cn("group relative rounded-lg hover:bg-sidebar-accent", active && "bg-sidebar-accent", pending && "opacity-50")}>
+      <Link
+        href={`/chat/${chat.id}`}
+        onClick={onNavigate}
+        title={chat.title}
+        aria-current={active ? "page" : undefined}
+        className={cn(row, "block truncate py-1.5 pr-9 hover:bg-transparent")}
+      >
+        {chat.title}
+      </Link>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          aria-label={`Options for ${chat.title}`}
+          className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:opacity-100 max-md:opacity-100 [&_svg]:size-4"
+        >
+          <EllipsisIcon aria-hidden />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="start"
+            sideOffset={4}
+            className="z-50 min-w-40 rounded-2xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
+          >
+            <DropdownMenu.Item className={menuItem} onSelect={() => setRenaming(true)}>
+              <PencilIcon aria-hidden />
+              Rename
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={cn(menuItem, "text-destructive")} onSelect={() => setConfirming(true)}>
+              <Trash2Icon aria-hidden />
+              Delete
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent title="Delete chat?">
+          <AlertDialogDescription className="mt-2 text-small text-muted-foreground">
+            “{chat.title}” and its messages will be deleted. Jobs and settings aren&apos;t affected.
+          </AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel asChild>
+              <Button variant="ghost">Cancel</Button>
+            </AlertDialogCancel>
+            <Button variant="destructive" onClick={remove}>
+              Delete
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 interface SidebarProps {
-  recentJobs: { id: number; title: string; company: string }[];
+  recentChats: RecentChat[];
   /** From my profile, for the row at the bottom. */
   name: string | null;
 }
 
 function SidebarContent({
-  recentJobs,
+  recentChats,
   name,
   onCollapse,
   onClose,
@@ -107,17 +219,15 @@ function SidebarContent({
       </div>
 
       <nav aria-label="Main" className="space-y-px px-2 pt-2">
-        {/* Chats with JobPilot come later. */}
-        <button
-          type="button"
-          disabled
-          title="Coming later"
-          className={cn(row, "cursor-default bg-sidebar-accent/70 hover:bg-sidebar-accent/70")}
+        <Link
+          href="/"
+          onClick={onClose}
+          aria-current={pathname === "/" ? "page" : undefined}
+          className={cn(row, pathname === "/" && "bg-sidebar-accent font-medium")}
         >
-          <SquarePenIcon aria-hidden className="size-[18px]" />
+          <SquarePenIcon aria-hidden className="size-[18px] stroke-[1.75]" />
           New chat
-          <span className="ml-auto text-xs text-muted-foreground">Soon</span>
-        </button>
+        </Link>
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
@@ -139,19 +249,11 @@ function SidebarContent({
         <h2 id="recent" className="px-2.5 pb-1.5 text-body text-muted-foreground">
           Recent
         </h2>
-        {recentJobs.length === 0 && <p className="px-2.5 text-muted-foreground/70">No jobs yet</p>}
+        {recentChats.length === 0 && <p className="px-2.5 text-muted-foreground/70">No chats yet</p>}
         <ul className="space-y-px">
-          {recentJobs.map((job) => (
-            <li key={job.id}>
-              <Link
-                href={`/jobs/${job.id}`}
-                onClick={onClose}
-                title={`${job.title} at ${job.company}`}
-                aria-current={pathname === `/jobs/${job.id}` ? "page" : undefined}
-                className={cn(row, "block truncate py-1.5", pathname === `/jobs/${job.id}` && "bg-sidebar-accent")}
-              >
-                {job.title}
-              </Link>
+          {recentChats.map((chat) => (
+            <li key={chat.id}>
+              <ChatRow chat={chat} active={pathname === `/chat/${chat.id}`} onNavigate={onClose} />
             </li>
           ))}
         </ul>
@@ -188,6 +290,7 @@ export function AppShell({ children, ...props }: SidebarProps & { children: Reac
   const setDrawer = (open: boolean) => setDrawerPage(open ? pathname : null);
 
   const inSettings = pathname === "/settings" || pathname.startsWith("/settings/");
+  const isChat = pathname === "/" || pathname.startsWith("/chat/");
   useEffect(() => {
     if (!inSettings) sessionStorage.setItem(LAST_APP_PAGE_KEY, pathname);
   }, [inSettings, pathname]);
@@ -242,7 +345,8 @@ export function AppShell({ children, ...props }: SidebarProps & { children: Reac
         </div>
       )}
 
-      <main className="px-5 py-8 sm:px-8 md:py-14">{children}</main>
+      {/* A chat fills the screen, with its own scrolling and composer. */}
+      <main className={isChat ? undefined : "px-5 py-8 sm:px-8 md:py-14"}>{children}</main>
     </div>
   );
 }

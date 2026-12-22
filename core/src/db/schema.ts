@@ -137,6 +137,11 @@ export const jobs = sqliteTable(
      * A fetch then keeps this description and apply link.
      */
     descriptionUrl: text("description_url"),
+    /** From Adzuna, in Canadian dollars: yearly, or hourly when small. */
+    salaryMin: integer("salary_min"),
+    salaryMax: integer("salary_max"),
+    /** Adzuna estimated it because the posting didn't say. */
+    salaryPredicted: integer("salary_predicted", { mode: "boolean" }),
   },
   (t) => [
     uniqueIndex("jobs_source_external_id").on(t.source, t.externalId),
@@ -215,3 +220,72 @@ export const changeLog = sqliteTable("change_log", {
   after: text("after", { mode: "json" }).$type<unknown>(),
   createdAt: createdAt(),
 });
+
+/** A conversation with JobPilot's assistant, listed under "Recent". */
+export const chats = sqliteTable(
+  "chats",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+    /** The last message, for the order of "Recent". */
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index("chats_updated_at").on(t.updatedAt)],
+);
+
+export const CHAT_ROLES = ["user", "assistant"] as const;
+
+export const chatMessages = sqliteTable(
+  "chat_messages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    chatId: integer("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    role: text("role", { enum: CHAT_ROLES }).notNull(),
+    content: text("content").notNull(),
+    /** Jobs shown as cards under an answer. See chat/types.ts. */
+    cards: text("cards", { mode: "json" }).$type<unknown>(),
+    /** Changes the assistant proposed, each waiting for my confirmation. */
+    actions: text("actions", { mode: "json" }).$type<unknown>(),
+    /** Names of the tools the answer used. */
+    tools: text("tools", { mode: "json" }).$type<string[]>(),
+    /** Set when the answer failed. */
+    error: text("error"),
+    /** US dollars. Counted in the monthly budget. */
+    cost: real("cost").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("chat_messages_chat_id").on(t.chatId)],
+);
+
+export const RESUME_STATUSES = ["ready", "failed"] as const;
+
+/** Every tailored resume, kept for the history of what each employer received. */
+export const resumeVersions = sqliteTable(
+  "resume_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    jobId: integer("job_id")
+      .notNull()
+      .references(() => jobs.id),
+    /** "failed": the honesty check didn't pass twice. Nothing to export. */
+    status: text("status", { enum: RESUME_STATUSES }).notNull(),
+    /** See tailoring/types.ts. Null when it failed. */
+    content: text("content", { mode: "json" }).$type<unknown>(),
+    /** Why it failed, or why the PDF isn't offered. */
+    issues: text("issues", { mode: "json" }).$type<string[]>(),
+    /** Only set when the PDF passed the read-back check. */
+    pdfPath: text("pdf_path"),
+    model: text("model").notNull(),
+    /** US dollars, failed attempts included. Counted in the monthly budget. */
+    cost: real("cost").notNull().default(0),
+    /** The version this one edits. */
+    parentId: integer("parent_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("resume_versions_job_id").on(t.jobId)],
+);

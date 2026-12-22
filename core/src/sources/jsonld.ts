@@ -1,7 +1,8 @@
 import { decodeHTML } from "entities";
 import { z } from "zod";
+import { sanitizeHtmlDescription } from "../tailoring/sanitize";
 import { getText, type HttpOptions } from "./http";
-import { htmlToText, joinLocations, webUrl } from "./normalize";
+import { joinLocations, webUrl } from "./normalize";
 import { isAllowedByRobots } from "./robots";
 
 /** A schema.org JobPosting found in a page. */
@@ -9,6 +10,7 @@ export interface PagePosting {
   title: string;
   descriptionHtml: string;
   descriptionText: string;
+  hiddenText: string | null;
   postedAt: Date | null;
   location: string | null;
   remote: boolean;
@@ -86,7 +88,7 @@ export function extractJobPostings(html: string): PagePosting[] {
       {
         title: decodeHTML(posting.title),
         descriptionHtml,
-        descriptionText: htmlToText(descriptionHtml),
+        ...(({ text, hiddenText }) => ({ descriptionText: text, hiddenText }))(sanitizeHtmlDescription(descriptionHtml)),
         postedAt: posted && !Number.isNaN(posted.getTime()) ? posted : null,
         location: joinLocations((posting.jobLocation ?? []).map((place) => toPlace(place.address))),
         remote: posting.jobLocationType === "TELECOMMUTE",

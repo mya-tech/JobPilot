@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /** A page: large regular title, muted subtitle, then the content in a centred column. */
 export function Page({

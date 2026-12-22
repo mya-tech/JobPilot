@@ -28,6 +28,7 @@ function saveFullDescription(db: Pick<Db, "update">, job: Job, posting: PagePost
     .set({
       descriptionHtml: posting.descriptionHtml,
       descriptionText: posting.descriptionText,
+      hiddenText: posting.hiddenText,
       language: detectLanguage(posting.descriptionText),
       yearsRequired: extractYearsRequired(posting.descriptionText),
       descriptionUrl: url,

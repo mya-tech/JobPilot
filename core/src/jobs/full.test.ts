@@ -97,6 +97,7 @@ describe("full description from a pasted link", () => {
           applyUrl: "https://www.adzuna.ca/land/ad/2",
           descriptionHtml: "",
           descriptionText: "A short excerpt…",
+          hiddenText: null,
           postedAt: null,
           language: "en",
           yearsRequired: null,

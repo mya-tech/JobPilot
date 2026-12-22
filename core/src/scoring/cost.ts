@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { runs } from "../db/schema";
+import { chatMessages, resumeVersions, runs } from "../db/schema";
 import { getJson, type HttpOptions } from "../sources/http";
 import { toDateInput } from "../time";
 
@@ -19,6 +19,7 @@ export interface Prices {
  */
 const ANTHROPIC_PRICES: Record<string, Prices> = {
   "claude-haiku-5-5": { input: 0.1e-6, output: 0.5e-6, cacheRead: 0.01e-6, cacheWrite: 0.125e-6 },
+  "claude-sonnet-5-5": { input: 2e-6, output: 10e-6, cacheRead: 0.1e-6, cacheWrite: 2.5e-6 },
 };
 
 export class UnknownModelError extends Error {}
@@ -105,14 +106,39 @@ export const estimateJobCost = (system: string, message: string, prices: Prices)
 export const estimateCacheCost = (system: string, prices: Prices) =>
   (system.length / CHARS_PER_TOKEN) * Math.max(0, prices.cacheWrite - prices.cacheRead);
 
-/** Real cost of every scoring run this month, in Toronto time, finished or not. */
-export function getMonthlySpend(db: Db, now = new Date()): number {
-  const month = (date: Date) => toDateInput(date).slice(0, 7);
-  return db
+
+/** What scoring, the chat and tailoring cost from one day to another (YYYY-MM-DD, Toronto time, both included). */
+export function getSpendBetween(db: Db, from: string, to: string) {
+  const inRange = (date: Date) => toDateInput(date) >= from && toDateInput(date) <= to;
+  const scoring = db
     .select({ startedAt: runs.startedAt, stats: runs.stats })
     .from(runs)
     .where(eq(runs.kind, "score"))
     .all()
-    .filter((run) => month(run.startedAt) === month(now))
+    .filter((run) => inRange(run.startedAt))
     .reduce((sum, run) => sum + ((run.stats as { cost?: number } | null)?.cost ?? 0), 0);
+  const tailoring = db
+    .select({ createdAt: resumeVersions.createdAt, cost: resumeVersions.cost })
+    .from(resumeVersions)
+    .where(gt(resumeVersions.cost, 0))
+    .all()
+    .filter((version) => inRange(version.createdAt))
+    .reduce((sum, version) => sum + version.cost, 0);
+  const chat = db
+    .select({ createdAt: chatMessages.createdAt, cost: chatMessages.cost })
+    .from(chatMessages)
+    .where(gt(chatMessages.cost, 0))
+    .all()
+    .filter((message) => inRange(message.createdAt))
+    .reduce((sum, message) => sum + message.cost, 0);
+  return { scoring, chat, tailoring, total: scoring + chat + tailoring };
 }
+
+/** Scoring and the chat this month, in Toronto time. Both count in the same budget. */
+export function getMonthlySpendByKind(db: Db, now = new Date()) {
+  const month = toDateInput(now).slice(0, 7);
+  return getSpendBetween(db, `${month}-01`, `${month}-31`);
+}
+
+/** Real cost of every scoring run and chat answer this month, finished or not. */
+export const getMonthlySpend = (db: Db, now = new Date()): number => getMonthlySpendByKind(db, now).total;

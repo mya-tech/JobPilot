@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 
 /** Filter chips: the selected one is a black pill, the others light grey. */

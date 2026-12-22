@@ -30,7 +30,16 @@
     "./sources/http": "./src/sources/http.ts",
     "./settings": "./src/settings/store.ts",
     "./settings/schema": "./src/settings/schema.ts",
-    "./time": "./src/time.ts"
+    "./time": "./src/time.ts",
+    "./chat": "./src/chat/chat.ts",
+    "./chat/model": "./src/chat/model.ts",
+    "./chat/suggestions": "./src/chat/suggestions.ts",
+    "./tools": "./src/tools/registry.ts",
+    "./tailoring": "./src/tailoring/tailor.ts",
+    "./tailoring/sanitize": "./src/tailoring/sanitize.ts",
+    "./tailoring/check": "./src/tailoring/check.ts",
+    "./tailoring/render": "./src/tailoring/render.ts",
+    "./tailoring/types": "./src/tailoring/types.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -42,9 +51,14 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
     "better-sqlite3": "^13.2.0",
+    "domhandler": "^5.0.3",
+    "domutils": "^3.2.2",
     "drizzle-orm": "^0.45.4",
     "entities": "^9.0.0",
     "html-to-text": "^10.0.1",
+    "htmlparser2": "^10.1.0",
+    "pdfjs-dist": "^6.5.438",
+    "playwright": "^1.66.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

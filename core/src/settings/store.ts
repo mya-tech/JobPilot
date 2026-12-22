@@ -47,3 +47,10 @@ export function updateSettings(db: Db, patch: unknown, actor: (typeof ACTORS)[nu
     { behavior: "immediate" },
   );
 }
+
+/** The settings a patch would produce, without saving. Throws a ZodError like updateSettings. */
+export function previewSettings(db: Pick<Db, "select">, patch: unknown): { before: Settings; after: Settings } {
+  const validPatch = settingsPatchSchema.parse(patch);
+  const before = getSettings(db);
+  return { before, after: settingsSchema.parse(deepMerge(before, validPatch)) };
+}

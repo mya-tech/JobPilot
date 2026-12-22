@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_SCORING_MODELS, type Settings } from "@jobpilot/core/settings/schema";
+import { DEFAULT_SCORING_MODELS, DEFAULT_TAILORING_MODELS, type Settings } from "@jobpilot/core/settings/schema";
 import { ListField, NumberField, Section, SelectField, SwitchField, TextField, TimeField } from "./fields";
 import { SettingsForm } from "./settings-form";
 
@@ -89,7 +89,7 @@ export function AiSettings({ initial }: Props) {
             {...field("ai", "provider")}
             // Each provider has its own name for a model, so switching also picks its Haiku.
             onChange={(provider) =>
-              setDraft((d) => ({ ...d, ai: { provider, scoringModel: DEFAULT_SCORING_MODELS[provider] } }))
+              setDraft((d) => ({ ...d, ai: { provider, scoringModel: DEFAULT_SCORING_MODELS[provider], chatModel: "", tailoringModel: "" } }))
             }
           />
           <TextField
@@ -101,6 +101,18 @@ export function AiSettings({ initial }: Props) {
                 : "Anthropic's model id. Its price must be in core/src/scoring/cost.ts."
             }
             {...field("ai", "scoringModel")}
+          />
+          <TextField
+            key={`chat-${draft.ai.provider}`}
+            label="Chat model"
+            hint={`For the chat on the home page. Empty: ${DEFAULT_SCORING_MODELS[draft.ai.provider]}. A model that supports tool calling.`}
+            {...field("ai", "chatModel")}
+          />
+          <TextField
+            key={`tailoring-${draft.ai.provider}`}
+            label="Tailoring model"
+            hint={`Writes and checks tailored resumes, so a stronger model than scoring. Empty: ${DEFAULT_TAILORING_MODELS[draft.ai.provider]}.`}
+            {...field("ai", "tailoringModel")}
           />
           <NumberField
             label="Requests at the same time"

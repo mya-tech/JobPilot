@@ -50,6 +50,20 @@
       "when": 1797869800078,
       "tag": "0006_full_descriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797876999655,
+      "tag": "0007_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797917486479,
+      "tag": "0008_tailoring",
+      "breakpoints": true
     }
   ]
 }

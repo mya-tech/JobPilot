@@ -3,8 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // core is raw TypeScript, so Next has to compile it.
   transpilePackages: ["@jobpilot/core"],
-  // Native module: load it from node_modules instead of bundling it.
-  serverExternalPackages: ["better-sqlite3"],
+  // Native module, browser driver and PDF reader: loaded from node_modules, not bundled.
+  serverExternalPackages: ["better-sqlite3", "playwright", "playwright-core", "pdfjs-dist"],
 };
 
 export default nextConfig;

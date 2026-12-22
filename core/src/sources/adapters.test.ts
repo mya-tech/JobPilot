@@ -15,6 +15,7 @@ describe("greenhouse", () => {
     expect(jobs[0]).toEqual({
       source: "greenhouse",
       externalId: "101",
+      hiddenText: null,
       company: "Acme",
       title: "Full-Stack Developer",
       location: "Montréal, Quebec, Canada; Toronto, ON",

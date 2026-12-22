@@ -1,7 +1,7 @@
 "use client";
 
 import type { Basics, Language } from "@jobpilot/core/knowledge/schema";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 import { Rows } from "@/components/rows";

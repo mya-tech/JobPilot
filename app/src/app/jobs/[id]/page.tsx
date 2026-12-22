@@ -4,8 +4,10 @@ import { getDuplicates, getJob, getJobPriority, isPartial } from "@jobpilot/core
 import { getBoardSearch } from "@jobpilot/core/fetch/discover";
 import { getPriorityLevel } from "@jobpilot/core/scoring/priority";
 import { getSettings } from "@jobpilot/core/settings";
+import { getResumeText, listResumeVersions } from "@jobpilot/core/tailoring";
+import { analyzeDescription } from "@jobpilot/core/tailoring/sanitize";
 import { formatAge, formatDate, formatDateTime, toDateInput } from "@jobpilot/core/time";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, ShieldAlertIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,6 +22,7 @@ import { Fit } from "./fit";
 import { MarkApplied } from "./mark-applied";
 import { PasteDescription } from "./paste-description";
 import { PasteLink } from "./paste-link";
+import { type ShownVersion, TailoredResume } from "./resume";
 import { ScoreJob } from "./score-job";
 import { UndoApplied } from "./undo-applied";
 
@@ -35,6 +38,51 @@ function describeSearch(
   return `Adzuna only shares an excerpt. No public board was found for ${job.company} on ${formatDate(search.checkedAt)}. JobPilot looks again after 30 days.`;
 }
 
+/** Adzuna's salaries for Canadian searches are in Canadian dollars. */
+function formatSalary(job: { salaryMin: number | null; salaryMax: number | null; salaryPredicted: boolean | null }) {
+  const amounts = [job.salaryMin, job.salaryMax].filter((value): value is number => value !== null && value > 0);
+  if (amounts.length === 0) return null;
+  const low = Math.min(...amounts);
+  const high = Math.max(...amounts);
+  const hourly = high < 500;
+  const number = (value: number) => value.toLocaleString("en-CA", { maximumFractionDigits: hourly ? 2 : 0 });
+  const range = low === high ? `CA$${number(low)}` : `CA$${number(low)}–${number(high)}`;
+  return `${range} ${hourly ? "an hour" : "a year"}${job.salaryPredicted ? " (estimated by Adzuna)" : ""}`;
+}
+
+/** Why the resume can't be tailored to this job yet, or null. */
+function tailorBlock(job: { duplicateOfId: number | null; descriptionText: string }) {
+  if (job.duplicateOfId) return "Tailor on the main copy of this job.";
+  if (job.descriptionText.trim().length < 100) return "Get the full description first.";
+  return null;
+}
+
+/** Instructions aimed at AI found in the posting. Shown, never followed. */
+function TrapBadge({ traps }: { traps: { where: "hidden" | "visible"; text: string }[] }) {
+  return (
+    <details className="relative text-small font-normal">
+      <summary
+        className="flex cursor-pointer list-none items-center gap-1 rounded-full bg-destructive/10 px-2 py-px text-xs text-destructive"
+        title="Instructions aimed at AI were found and ignored"
+      >
+        <ShieldAlertIcon aria-hidden className="size-3.5" />
+        {traps.length === 1 ? "1 trap" : `${traps.length} traps`}
+      </summary>
+      <div className="absolute left-0 z-10 mt-2 w-80 space-y-2 rounded-2xl border bg-background p-4 shadow-lg">
+        <p className="text-muted-foreground">Instructions aimed at AI. They&apos;re ignored and never reach the AI as instructions.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {traps.map((trap) => (
+            <li key={trap.text}>
+              <span className="text-muted-foreground">{trap.where === "hidden" ? "Hidden: " : "Visible: "}</span>
+              {trap.text}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
+  );
+}
+
 function findJob(id: string) {
   const job = /^\d+$/.test(id) ? getJob(getDb(), Number(id)) : undefined;
   return job ?? notFound();
@@ -45,8 +93,24 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
   return { title: `${job.title} at ${job.company}` };
 }
 
-export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
+export default async function JobPage({ params, searchParams }: PageProps<"/jobs/[id]">) {
   const job = findJob((await params).id);
+  const picked = Number((await searchParams).resume);
+  const versions = listResumeVersions(getDb(), job.id);
+  const current = versions.find((version) => version.id === picked) ?? versions[0] ?? null;
+  const shown: ShownVersion | null = current && {
+    id: current.id,
+    status: current.status,
+    issues: current.issues,
+    content: current.content,
+    pdfReady: current.pdfPath !== null && current.content?.pdf?.ok === true,
+    model: current.model,
+    cost: current.cost,
+    date: formatDateTime(current.createdAt),
+    text: current.status === "ready" ? getResumeText(current) : "",
+  };
+  const { traps } = analyzeDescription(job);
+  const salary = formatSalary(job);
   const duplicates = getDuplicates(getDb(), job.id);
   const application = getApplication(getDb(), job.id);
   const partial = isPartial({ ...job, descriptionLength: job.descriptionText.length });
@@ -70,6 +134,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
       job.postedAt ? `${formatDateTime(job.postedAt)} (${formatAge(job.postedAt)} ago)` : "Unknown",
     ],
     ["First seen", formatDateTime(job.firstSeenAt)],
+    ...(salary ? [["Salary", salary]] : []),
     ["Experience", job.yearsRequired === null ? "Not stated" : `${job.yearsRequired} years or more`],
     ["Language", job.language === "fr" ? "French" : "English"],
     ["Source", job.source === "manual" ? "added by hand" : job.source],
@@ -171,6 +236,19 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           </Card>
         )}
 
+        {!job.duplicateOfId && (
+          <TailoredResume
+            jobId={job.id}
+            canTailor={tailorBlock(job)}
+            version={shown}
+            versions={versions.map((version, index) => ({
+              id: version.id,
+              selected: version.id === current?.id,
+              label: `${formatDateTime(version.createdAt)}${version.parentId ? " · your edit" : ""}${version.status === "failed" ? " · stopped" : ""}${index === 0 ? " · latest" : ""}`,
+            }))}
+          />
+        )}
+
         {job.source === "manual" && (
           <Card>
             <SectionTitle className="mb-3">Job details</SectionTitle>
@@ -194,6 +272,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                 Description {partial && <Badge>Partial description</Badge>}
                 {job.descriptionByMe && <Badge>Pasted by you</Badge>}
                 {job.descriptionUrl && <Badge>From {new URL(job.descriptionUrl).hostname}</Badge>}
+                {traps.length > 0 && <TrapBadge traps={traps} />}
               </h2>
               <CopyButton text={job.descriptionText} />
             </div>

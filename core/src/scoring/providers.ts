@@ -32,19 +32,23 @@ export const getMissingKey = (ai: Settings["ai"]) => (getEnv(KEYS[ai.provider]) 
 
 export interface ProviderOptions {
   fetchFn?: typeof fetch;
+  /** Another model than the scoring one, e.g. for tailoring. */
+  model?: string;
+  /** How hard Claude thinks. Low for scoring. */
+  effort?: "low" | "medium";
+  maxTokens?: number;
   /** Wait before retrying a busy provider. */
   retryDelayMs?: number;
 }
 
 export async function createProvider(ai: Settings["ai"], options: ProviderOptions = {}): Promise<Provider> {
   const key = getEnv(KEYS[ai.provider]);
-  if (!key) throw new MissingKeyError(`Add ${KEYS[ai.provider]} to .env.local to score jobs`);
-  return ai.provider === "openrouter"
-    ? openRouter(key, ai.scoringModel, options)
-    : anthropic(key, ai.scoringModel, options);
+  if (!key) throw new MissingKeyError(`Add ${KEYS[ai.provider]} to .env.local to use the AI`);
+  const model = options.model ?? ai.scoringModel;
+  return ai.provider === "openrouter" ? openRouter(key, model, options) : anthropic(key, model, options);
 }
 
-function anthropic(apiKey: string, model: string, { fetchFn }: ProviderOptions): Provider {
+function anthropic(apiKey: string, model: string, { fetchFn, effort = "low", maxTokens = MAX_TOKENS }: ProviderOptions): Provider {
   const prices = getAnthropicPrices(model);
   const client = new Anthropic({ apiKey, authToken: null, maxRetries: 4, timeout: 60_000, fetch: fetchFn });
   return {
@@ -54,10 +58,10 @@ function anthropic(apiKey: string, model: string, { fetchFn }: ProviderOptions):
       try {
         const response = await client.messages.create({
           model,
-          max_tokens: MAX_TOKENS,
+          max_tokens: maxTokens,
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: message }],
-          output_config: { effort: "low", format: { type: "json_schema", schema: jsonSchema } },
+          output_config: { effort, format: { type: "json_schema", schema: jsonSchema } },
         });
         const { usage } = response;
         return {
@@ -175,7 +179,7 @@ async function openRouter(apiKey: string, model: string, options: ProviderOption
     async ask(system, message, jsonSchema) {
       const json = await post({
         model,
-        max_tokens: MAX_TOKENS,
+        max_tokens: options.maxTokens ?? MAX_TOKENS,
         messages: [
           {
             role: "system",
@@ -185,7 +189,7 @@ async function openRouter(apiKey: string, model: string, options: ProviderOption
           { role: "user", content: message },
         ],
         response_format: { type: "json_schema", json_schema: { name: "fit", strict: true, schema: jsonSchema } },
-        ...(isClaude && { reasoning: { effort: "low" } }),
+        ...(isClaude && { reasoning: { effort: options.effort ?? "low" } }),
         // Only send it to servers that really enforce the JSON schema.
         provider: { require_parameters: true },
       });

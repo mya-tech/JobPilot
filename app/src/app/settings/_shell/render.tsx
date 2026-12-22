@@ -5,7 +5,7 @@ import { countAdzunaCalls } from "@jobpilot/core/fetch";
 import { listBackups } from "@jobpilot/core/knowledge/edit";
 import { KnowledgeError, loadAnswers, loadFullProfile, loadStories } from "@jobpilot/core/knowledge/full";
 import { findGaps, type Gap } from "@jobpilot/core/knowledge/gaps";
-import { getMonthlySpend } from "@jobpilot/core/scoring/cost";
+import { getMonthlySpendByKind } from "@jobpilot/core/scoring/cost";
 import { getSettings } from "@jobpilot/core/settings";
 import { formatDateTime } from "@jobpilot/core/time";
 import Link from "next/link";
@@ -168,22 +168,25 @@ function Content({ page }: { page: SettingsPageInfo }) {
     case "scoring/match":
       return <MatchSettings initial={settings} />;
     case "scoring/budget": {
-      const spent = getMonthlySpend(db);
+      const { scoring: onScoring, chat: onChat, tailoring: onTailoring, total: spent } = getMonthlySpendByKind(db);
       const budget = settings.scoring.monthlyBudget;
       return (
         <div className="space-y-12">
           <Rows title="This month">
             <div className="space-y-3 py-4">
               <div className="flex items-baseline justify-between gap-4">
-                <span>Spent on scoring</span>
+                <span>Spent this month</span>
                 <span className="text-small text-muted-foreground tabular-nums">
                   {formatCost(spent)} of {formatCost(budget)}
                 </span>
               </div>
               <UsageBar value={spent} max={budget} label="Monthly budget used" />
+              <p className="text-small text-muted-foreground tabular-nums">
+                Scoring {formatCost(onScoring)} · Chat {formatCost(onChat)} · Tailoring {formatCost(onTailoring)}
+              </p>
               <p className="text-small text-muted-foreground">
                 {budget > 0 && spent >= budget
-                  ? "The budget is reached. Scoring starts again on the 1st, or raise the budget."
+                  ? "The budget is reached. Scoring, the chat and tailoring start again on the 1st, or raise the budget."
                   : `${formatCost(Math.max(0, budget - spent))} left. Resets on the 1st, Toronto time.`}
               </p>
             </div>

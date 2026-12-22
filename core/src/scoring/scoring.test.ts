@@ -91,7 +91,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
 };
 
 const openRouter = (model = "anthropic/claude-haiku-5.5") =>
-  createProvider({ provider: "openrouter", scoringModel: model }, { fetchFn: fakeFetch, retryDelayMs: 0 });
+  createProvider({ provider: "openrouter", scoringModel: model, chatModel: "", tailoringModel: "" }, { fetchFn: fakeFetch, retryDelayMs: 0 });
 const score = async (provider?: Provider, options: ScoringOptions = {}) =>
   runScoring(db, { provider: provider ?? (await openRouter()), profile, ...options });
 const estimate = () => estimateScoring(db, profile, fakeFetch);
@@ -192,7 +192,7 @@ describe("the request", () => {
   it("goes to OpenRouter by default, with the profile cached and no contact details", async () => {
     addJob();
     addJob();
-    expect(DEFAULT_SETTINGS.ai).toEqual({ provider: "openrouter", scoringModel: "anthropic/claude-haiku-5.5" });
+    expect(DEFAULT_SETTINGS.ai).toEqual({ provider: "openrouter", scoringModel: "anthropic/claude-haiku-5.5", chatModel: "", tailoringModel: "" });
     await score();
 
     const [first, second] = requests;
@@ -227,7 +227,7 @@ describe("the request", () => {
   it("still works with Anthropic directly", async () => {
     addJob();
     const anthropic = await createProvider(
-      { provider: "anthropic", scoringModel: "claude-haiku-5-5" },
+      { provider: "anthropic", scoringModel: "claude-haiku-5-5", chatModel: "", tailoringModel: "" },
       { fetchFn: fakeFetch },
     );
     expect(await score(anthropic)).toMatchObject({ ai: 1, cost: expect.closeTo(COST, 8) });
@@ -242,7 +242,7 @@ describe("the request", () => {
     expect(getMissingKey(DEFAULT_SETTINGS.ai)).toBe("OPENROUTER_API_KEY");
     expect((await estimate()).missingKey).toBe("OPENROUTER_API_KEY");
     await expect(openRouter()).rejects.toThrow(MissingKeyError);
-    expect(getMissingKey({ provider: "anthropic", scoringModel: "claude-haiku-5-5" })).toBeNull();
+    expect(getMissingKey({ provider: "anthropic", scoringModel: "claude-haiku-5-5", chatModel: "", tailoringModel: "" })).toBeNull();
   });
 
   it("refuses a model OpenRouter doesn't have, and a model id for the wrong provider", async () => {
@@ -676,7 +676,7 @@ function toNormalized(row: typeof jobs.$inferSelect): NormalizedJob {
   return {
     ...{ source, externalId, company, title, location, remote, url, applyUrl },
     ...{ descriptionHtml: descriptionHtml ?? "", descriptionText: descriptionText ?? "", postedAt },
-    ...{ language: language === "fr" ? "fr" : "en", yearsRequired },
+    ...{ language: language === "fr" ? "fr" : "en", yearsRequired, hiddenText: row.hiddenText },
   } satisfies NormalizedJob;
 }
 
@@ -688,6 +688,7 @@ function normalized(values: Partial<NormalizedJob> & Pick<NormalizedJob, "source
     remote: false,
     url: "https://example.com",
     applyUrl: null,
+    hiddenText: null,
     descriptionHtml: "",
     descriptionText: REACT_JOB,
     postedAt: new Date(),

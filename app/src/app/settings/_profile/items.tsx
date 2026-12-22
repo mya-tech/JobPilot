@@ -10,7 +10,7 @@ import {
   type Project,
   type Summary,
 } from "@jobpilot/core/knowledge/schema";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Trash2Icon as TrashIcon } from "lucide-react";
 import { useState } from "react";
 import { Rows } from "@/components/rows";

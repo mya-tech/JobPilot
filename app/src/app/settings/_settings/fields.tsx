@@ -122,7 +122,7 @@ export function TimeField({ label, hint, error, value, onChange }: FieldProps<st
   );
 }
 
-/** The value as text with a pencil, like "MYA Touré ✎". The pencil opens the field under the row. */
+/** The value as text with a pencil, like "Alex Example ✎". The pencil opens the field under the row. */
 function Editable({
   id,
   label,

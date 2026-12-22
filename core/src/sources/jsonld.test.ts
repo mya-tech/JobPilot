@@ -12,6 +12,7 @@ describe("JobPosting JSON-LD", () => {
     expect(extractJobPostings(page)).toEqual([
       {
         title: "Développeur Full-Stack",
+        hiddenText: null,
         descriptionHtml: expect.stringContaining("<p>Rejoignez notre équipe"),
         descriptionText: expect.stringMatching(/Rejoignez[^]*2 ans d'expérience[^]*formation\.$/),
         postedAt: new Date("2026-12-14"),

@@ -2,6 +2,7 @@ import { convert } from "html-to-text";
 import { z } from "zod";
 import type { JOB_SOURCES } from "../db/schema";
 import { detectLanguage, extractYearsRequired } from "../jobs/extract";
+import { sanitizeHtmlDescription } from "../tailoring/sanitize";
 
 /** A job in the same shape whatever site it came from. */
 export interface NormalizedJob {
@@ -16,9 +17,16 @@ export interface NormalizedJob {
   applyUrl: string | null;
   descriptionHtml: string;
   descriptionText: string;
+  /** What the sanitizer removed: text a reader can't see. */
+  hiddenText: string | null;
   postedAt: Date | null;
   language: "en" | "fr";
   yearsRequired: number | null;
+  /** Yearly, or hourly when small. Only Adzuna gives them. */
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  /** True when Adzuna estimated it because the posting didn't say. */
+  salaryPredicted?: boolean;
 }
 
 export interface Board {
@@ -70,13 +78,15 @@ export const joinLocations = (locations: (string | null | undefined)[]) =>
 
 /** Fills in the fields that are worked out the same way for every source. */
 export function normalizeJob(
-  job: Omit<NormalizedJob, "descriptionText" | "language" | "yearsRequired">,
+  job: Omit<NormalizedJob, "descriptionText" | "hiddenText" | "language" | "yearsRequired">,
 ): NormalizedJob {
-  const descriptionText = htmlToText(job.descriptionHtml);
+  // Hidden text is removed before anything else reads the posting.
+  const { text: descriptionText, hiddenText } = sanitizeHtmlDescription(job.descriptionHtml);
   return {
     ...job,
     title: job.title.trim(),
     descriptionText,
+    hiddenText,
     language: detectLanguage(descriptionText),
     yearsRequired: extractYearsRequired(descriptionText),
   };

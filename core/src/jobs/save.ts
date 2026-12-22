@@ -57,7 +57,7 @@ export function linkPair(tx: Tx, job: Job, other: Job) {
 }
 
 /** The fields that stay when the full description was pasted, or read from the employer's page. */
-const DESCRIPTION_FIELDS = ["descriptionHtml", "descriptionText", "language", "yearsRequired"] as const;
+const DESCRIPTION_FIELDS = ["descriptionHtml", "descriptionText", "hiddenText", "language", "yearsRequired"] as const;
 
 /**
  * Adds new jobs and updates known ones. Filters only decide about new jobs, and
@@ -85,7 +85,7 @@ export function saveJobs(
       const changed =
         row.closedAt !== null ||
         (Object.keys(job) as (keyof NormalizedJob)[]).some(
-          (key) => JSON.stringify(row[key]) !== JSON.stringify(job[key]),
+          (key) => JSON.stringify(row[key] ?? null) !== JSON.stringify(job[key] ?? null),
         );
       if (!changed) continue;
       // firstSeenAt and my own status are left alone.

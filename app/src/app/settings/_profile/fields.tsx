@@ -1,7 +1,7 @@
 "use client";
 
 import { isMissing } from "@jobpilot/core/knowledge/schema";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { ChevronDownIcon, ChevronUpIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { createContext, useContext, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";

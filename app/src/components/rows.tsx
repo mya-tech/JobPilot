@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /**
  * The settings pattern: a section title, then rows split by hairlines. Each row has

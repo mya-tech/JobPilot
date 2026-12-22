@@ -10,6 +10,8 @@ const ACTION_LABELS: Record<string, string> = {
   reapply_filters: "Applied the filters again",
   skip_old_jobs: "Skipped old jobs",
   undo_applied: "Undid “applied”",
+  shortlist_job: "Shortlisted a job",
+  skip_job: "Skipped a job",
 };
 
 export interface Change {
@@ -40,6 +42,9 @@ function describe(action: string, before: unknown, after: unknown): string | nul
   }
   if (action === "edit_stories" && Array.isArray(before) && Array.isArray(after)) {
     return after.length === before.length ? null : `${before.length} → ${after.length} stories`;
+  }
+  if ((action === "shortlist_job" || action === "skip_job") && isRecord(after)) {
+    return `${String(after.title)} at ${String(after.company)}`;
   }
   if (isRecord(after)) {
     const counts = Object.entries(after)

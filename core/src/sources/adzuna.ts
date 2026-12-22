@@ -30,6 +30,9 @@ const responseSchema = z.object({
       description: z.string().nullish(),
       created: z.iso.datetime({ offset: true }).nullish(),
       redirect_url: webUrl,
+      salary_min: z.number().nullish(),
+      salary_max: z.number().nullish(),
+      salary_is_predicted: z.coerce.string().nullish(),
     }),
   ),
 });
@@ -54,6 +57,10 @@ export function parseAdzuna(json: unknown): { count: number; jobs: NormalizedJob
         // Only an excerpt. Adzuna doesn't give out the full text.
         descriptionHtml: job.description ?? "",
         postedAt: job.created ? new Date(job.created) : null,
+        // The Canadian API's amounts are in Canadian dollars, whatever the site labels them.
+        salaryMin: job.salary_min ? Math.round(job.salary_min) : null,
+        salaryMax: job.salary_max ? Math.round(job.salary_max) : null,
+        salaryPredicted: job.salary_is_predicted === "1",
       });
     }),
   };

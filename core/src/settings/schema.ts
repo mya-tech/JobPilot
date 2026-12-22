@@ -13,6 +13,11 @@ export const DEFAULT_SCORING_MODELS = {
   openrouter: "anthropic/claude-haiku-5.5",
   anthropic: "claude-haiku-5-5",
 } as const;
+/** Claude Sonnet 5.5: tailoring is worth a stronger model than scoring. */
+export const DEFAULT_TAILORING_MODELS = {
+  openrouter: "anthropic/claude-sonnet-5.5",
+  anthropic: "claude-sonnet-5-5",
+} as const;
 
 const sections = {
   filters: z.object({
@@ -45,6 +50,10 @@ const sections = {
     provider: z.enum(AI_PROVIDERS),
     /** The model id as the provider spells it. */
     scoringModel: z.string().trim().min(1, "Enter a model id").max(200),
+    /** For the chat on the home page. Empty: Claude Haiku 5.5, like DEFAULT_SCORING_MODELS. */
+    chatModel: z.string().trim().max(200),
+    /** For tailoring resumes: a stronger model. Empty: DEFAULT_TAILORING_MODELS. */
+    tailoringModel: z.string().trim().max(200),
   }),
   /** Each limit is the maximum age, in hours, of a job in that tier. */
   freshness: z.object({
@@ -104,6 +113,15 @@ export const settingsSchema = z.object(sections).superRefine((s, ctx) => {
       path: ["ai", "scoringModel"],
       message: `Not a ${s.ai.provider === "openrouter" ? "OpenRouter" : "Anthropic"} model id, e.g. ${DEFAULT_SCORING_MODELS[s.ai.provider]}`,
     });
+  }
+  for (const key of ["chatModel", "tailoringModel"] as const) {
+    if (s.ai[key] && s.ai[key].includes("/") !== (s.ai.provider === "openrouter")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ai", key],
+        message: `Not a ${s.ai.provider === "openrouter" ? "OpenRouter" : "Anthropic"} model id, e.g. ${(key === "chatModel" ? DEFAULT_SCORING_MODELS : DEFAULT_TAILORING_MODELS)[s.ai.provider]}`,
+      });
+    }
   }
   if (s.scoring.priorityHighMin <= s.scoring.priorityMediumMin) {
     ctx.addIssue({
@@ -196,7 +214,7 @@ export const DEFAULT_SETTINGS: Settings = {
     highMinMatch: 70,
     mediumMinMatch: 55,
   },
-  ai: { provider: "openrouter", scoringModel: DEFAULT_SCORING_MODELS.openrouter },
+  ai: { provider: "openrouter", scoringModel: DEFAULT_SCORING_MODELS.openrouter, chatModel: "", tailoringModel: "" },
   freshness: {
     priorityMaxHours: 24,
     importantMaxHours: 48,
@@ -211,3 +229,9 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSubmit: { greenhouse: false, lever: false, ashby: false },
   emails: { digestTime: "08:00", instantEnabled: true, instantMinScore: 85 },
 };
+
+/** The chat model, or the provider's Haiku when none is set. */
+export const getChatModel = (ai: Settings["ai"]) => ai.chatModel || DEFAULT_SCORING_MODELS[ai.provider];
+
+/** The tailoring model, or the provider's Sonnet when none is set. */
+export const getTailoringModel = (ai: Settings["ai"]) => ai.tailoringModel || DEFAULT_TAILORING_MODELS[ai.provider];

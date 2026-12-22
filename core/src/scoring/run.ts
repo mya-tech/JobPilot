@@ -5,6 +5,7 @@ import { getUsableProfile, type UsableProfile } from "../knowledge/usable";
 import { STALE_AFTER_MS, startRun } from "../runs";
 import { getSettings } from "../settings/store";
 import { estimateCacheCost, estimateJobCost, getAnthropicPrices, getOpenRouterPrices, getMonthlySpend, type Prices } from "./cost";
+import { analyzeDescription } from "../tailoring/sanitize";
 import { cleanDescription, hashDescription } from "./description";
 import { isJobPartial } from "../jobs/partial";
 import { askForFit, buildJobMessage, buildSystemPrompt, type FitDetails, type ScoreConfidence } from "./fit";
@@ -108,7 +109,8 @@ function plan(db: Db, profile: UsableProfile, prices: Prices, options: ScoringOp
   const free: Job[] = [];
   const ai: { job: Job; message: string; estimate: number; confidence: ScoreConfidence }[] = [];
   for (const job of getJobsToScore(db, options)) {
-    const description = cleanDescription(job.descriptionText);
+    // Without hidden text, invisible characters or sentences aimed at an AI.
+    const description = cleanDescription(analyzeDescription(job).text);
     // The title counts too: "React Developer" says a lot. When I ask for one job, I want the AI's view.
     if (!options.force && !isWorthScoring(`${job.title}\n${description}`, profile)) {
       free.push(job);

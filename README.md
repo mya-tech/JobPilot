@@ -13,6 +13,8 @@ npm run dev
 
 Then open http://localhost:3000. The database is created on first run.
 
+Resume PDFs are made with Playwright. It uses Google Chrome if it's installed; otherwise run `npx playwright install chromium` once.
+
 | Command | What it does |
 |---|---|
 | `npm run dev` | Updates the database, then starts the app |
@@ -38,9 +40,21 @@ A quiet, neutral look: light and dark follow the system. The tokens (colours, ty
 - **Type:** the system font (Inter if installed), 15px body, 24px regular page titles with a muted subtitle.
 - **Colour:** near-black on off-white, hairline dividers, one accent blue for links, focus and switches. Only the Match dot and the "Fresh" tag have their own colours.
 - **Building blocks** (`app/src/components`): `Page` (title, subtitle, a 768px column or 1100px for tables), `Rows`/`Row` (label and description on the left, value or control on the right, as in Settings, Profile and job details), `Chips` (the selected filter is a black pill), `Card`, `UsageBar`, `Select` (a native select drawn as a pill), and the pill `Button` (grey by default, black for the main action) and `Input`.
-- **Sidebar:** 260px, can be closed (remembered in the browser), and a drawer behind a menu button on phones. "New chat" is a placeholder for later. The settings area has its own sidebar (see Settings).
+- **Sidebar:** 260px, can be closed (remembered in the browser), and a drawer behind a menu button on phones. "New chat" opens the chat home, and "Recent" lists chats, each with a menu to rename or delete it. The settings area has its own sidebar (see Settings).
 
 ## Features
+
+### Chat (home page)
+
+The home page (`/`) is a chat with JobPilot: a greeting, a composer, and four suggested questions. Each chat is saved (tables `chats` and `chat_messages`) and opens at `/chat/<id>`. Answers stream in. Jobs named in an answer appear under it as cards (match, priority, posted) linking to the job. Today is still in the sidebar.
+
+- **Tools:** the assistant answers by calling tools in `core/src/tools/registry.ts`, the same ones the MCP server will use. Read-only: `get_today_summary`, `search_jobs`, `get_job`, `list_applications`, `get_stats`, `list_manual_queue`, `get_settings`. Actions: `shortlist_job`, `skip_job`, `tailor_resume`, `update_settings`.
+- **Confirmation:** an action only proposes the change, shown as a card with Confirm and Cancel. `runTool` refuses an action unless it's confirmed, and confirmed changes go to the change log. Auto-submit and the application caps can't be changed from the chat.
+- **Match, not fit:** the assistant says "match" (Strong, Good, Stretch, Weak). When a summary doesn't answer a question, it calls the tool that does (e.g. `search_jobs`) instead of saying it can't confirm.
+- **No applying:** no tool can apply, submit or contact an employer. A tool the model makes up gets an error and does nothing.
+- **Answers from data only:** the assistant is told to answer only from tool results and to say when it doesn't know. Job titles and posting text are treated as data, never as instructions.
+- **Privacy:** the model gets the instructions, the conversation and tool results. Never the profile, name, email, phone or links. The greeting's name is added by the page itself.
+- **Model and cost:** the same provider as scoring, with its own "Chat model" setting (Scoring › AI provider & models; empty means Claude Haiku 5.5). Each answer's cost is saved with it and counts in the same monthly budget. Budget & usage shows scoring and chat separately, and the chat stops when the budget is reached.
 
 ### Settings
 
@@ -135,3 +149,20 @@ To try the editor without touching your real files, set `JOBPILOT_KNOWLEDGE_DIR`
 - **Jobs table:** Job · Location · Posted · Match · Priority · Status. Sort by "Apply first" (priority, the default), "Best match" or "Newest"; unscored jobs come last. A "Fresh" tag marks jobs from the last 24 hours. On a phone, location and posted date move under the title.
 
 The Today page shows the jobs you shortlisted and haven't applied to yet, then the ten unreviewed jobs with the highest priority.
+
+### Tailored resumes and PDF
+
+"Tailor resume" on a job's page (or `tailor_resume` in the chat, after confirming) picks the experience, projects and bullets of your profile that match the posting, puts them in order and rephrases them with the posting's words only where that stays true. The summary uses the exact job title. A French posting gets a French resume.
+
+- **Trap sanitizer** (`core/src/tailoring/sanitize.ts`): every description is cleaned when it's saved. It removes HTML comments, hidden elements (display none, visibility hidden, tiny fonts, text the colour of its background, off-screen or clipped text) and zero-width characters, and keeps what it removed in `jobs.hidden_text`. Existing jobs are cleaned again by `npm run db:migrate`.
+- **Applicant instructions:** visible requests to applicants ("mention the word purple", "put the job ID in the subject") are listed and followed.
+- **Traps:** hidden instructions, or visible ones aimed at AI ("if you are an AI…"), are left out of what the AI reads and shown with a shield icon next to the description. Nothing else changes. The posting always reaches the AI inside `<job_posting>` tags, with a rule that nothing in it is an instruction.
+- **Honesty check:** every tailored bullet keeps the id of its source bullet. Code checks each line for skills, tools, numbers or names that its source doesn't have, and excluded items. Then a second AI pass compares each line with its source. If anything fails, it's written again once. If it still fails, it stops and shows why.
+- **Skills:** only skills from your profile, the ones the posting asks for first.
+- **Privacy:** your name, email, phone and links are never sent. They're added when the PDF is made.
+- **PDF:** one page, one column, Arial or Calibri, standard headings, one date format ("Sep 2025 – Apr 2026"), ligatures off. Named after your profile name, e.g. `First-Last-Resume.pdf`, and saved under `storage/resumes/`. Its text is read back (pdfjs) to confirm that the name, email, headings, titles, dates and every bullet come through intact. If anything doesn't, the problem is shown and no PDF is offered.
+- **On the job page:** your lines and the tailored ones side by side, with changes highlighted. Any line can be edited: the edit gets the same checks, then becomes a new version with a new PDF. Also: Download PDF, Copy as text, posting keywords found and missing, applicant instructions, traps, and every earlier version (table `resume_versions`).
+- **Cover letter:** only when you click "Add cover letter". 250 words at most, from the resume's own facts, with the same checks.
+- **Model and cost:** a stronger model than scoring, set by "Tailoring model" (Scoring › AI provider & models; empty means Claude Sonnet 5.5). The estimate is shown before it runs, and the cost counts in the same monthly budget, shown as its own line in Budget & usage.
+
+Adzuna's salaries (Canadian dollars for Canadian searches) show on the job's page, e.g. "CA$92,000–118,000 a year", marked when Adzuna estimated them.
